@@ -14,7 +14,7 @@
 
 - Dataset: `data/processed/marketing_campaigns_features.csv`.
 - Số dòng: **166,665**.
-- Số cột: **28**.
+- Số cột: **37**.
 - Target được train bằng `log1p(Revenue)` và đổi ngược bằng `expm1()` khi evaluate/predict.
 
 ## 4. Feature Sets
@@ -24,7 +24,7 @@
 Feature dùng trước khi campaign chạy:
 
 ```text
-Brand, Campaign_Type, Target_Audience, Duration, Channel_Used, Acquisition_Cost, Language, Customer_Segment, Month, Quarter
+Brand, Campaign_Type, Target_Audience, Duration, Channel_Used, Acquisition_Cost, Language, Customer_Segment, Month, Quarter, Channel_Count, Is_Multi_Channel, Duration_Group, Cost_Level, Month_Sin, Month_Cos, Brand_Campaign_Type, Brand_Customer_Segment, Channel_Campaign_Type
 ```
 
 ### After-funnel
@@ -32,7 +32,7 @@ Brand, Campaign_Type, Target_Audience, Duration, Channel_Used, Acquisition_Cost,
 Feature late-stage, chỉ dùng khi đã có funnel metrics:
 
 ```text
-Brand, Campaign_Type, Target_Audience, Duration, Channel_Used, Acquisition_Cost, Language, Customer_Segment, Month, Quarter, Impressions, Clicks, Leads, Conversions, CTR, Lead_Rate, Conversion_Rate, Cost_per_Conversion
+Brand, Campaign_Type, Target_Audience, Duration, Channel_Used, Acquisition_Cost, Language, Customer_Segment, Month, Quarter, Channel_Count, Is_Multi_Channel, Duration_Group, Cost_Level, Month_Sin, Month_Cos, Brand_Campaign_Type, Brand_Customer_Segment, Channel_Campaign_Type, Impressions, Clicks, Leads, Conversions, CTR, Lead_Rate, Conversion_Rate, Cost_per_Conversion
 ```
 
 ## 5. Leakage Prevention
@@ -58,26 +58,26 @@ Pre-campaign model không dùng Impressions, Clicks, Leads, Conversions hoặc K
 | Model | MAE | RMSE | R2 | MAPE |
 |---|---:|---:|---:|---:|
 | dummy | 324,976.0217 | 505,861.0643 | -0.1261 | 116.5509% |
-| ridge | 260,587.5661 | 437,869.1057 | 0.1563 | 67.9065% |
-| random_forest | 219,099.7392 | 346,651.7584 | 0.4712 | 54.1595% |
+| ridge | 231,123.6898 | 373,660.6359 | 0.3856 | 57.3910% |
+| random_forest | 218,570.9826 | 345,649.0795 | 0.4742 | 54.1452% |
 
 ### After-funnel
 
 | Model | MAE | RMSE | R2 | MAPE |
 |---|---:|---:|---:|---:|
 | dummy | 324,976.0217 | 505,861.0643 | -0.1261 | 116.5509% |
-| ridge | 165,593.1476 | 257,800.0949 | 0.7075 | 38.6567% |
-| random_forest | 155,464.9901 | 234,513.4553 | 0.7580 | 35.6013% |
+| ridge | 164,907.3182 | 255,274.1147 | 0.7132 | 38.4058% |
+| random_forest | 155,274.9996 | 234,101.9471 | 0.7588 | 35.5517% |
 
 ![Model Comparison RMSE](../results/plots/ml/35_model_comparison_rmse.png)
 
 ## 8. Best Model for Pre-campaign
 
 - Best model: **random_forest**.
-- RMSE: **346,651.7584**.
-- MAE: **219,099.7392**.
-- R2: **0.4712**.
-- MAPE: **54.1595%**.
+- RMSE: **345,649.0795**.
+- MAE: **218,570.9826**.
+- R2: **0.4742**.
+- MAPE: **54.1452%**.
 
 ![Pre-campaign Actual vs Predicted](../results/plots/ml/31_actual_vs_predicted_pre_campaign.png)
 
@@ -86,10 +86,10 @@ Pre-campaign model không dùng Impressions, Clicks, Leads, Conversions hoặc K
 ## 9. Best Model for After-funnel
 
 - Best model: **random_forest**.
-- RMSE: **234,513.4553**.
-- MAE: **155,464.9901**.
-- R2: **0.7580**.
-- MAPE: **35.6013%**.
+- RMSE: **234,101.9471**.
+- MAE: **155,274.9996**.
+- R2: **0.7588**.
+- MAPE: **35.5517%**.
 
 ![After-funnel Actual vs Predicted](../results/plots/ml/33_actual_vs_predicted_after_funnel.png)
 

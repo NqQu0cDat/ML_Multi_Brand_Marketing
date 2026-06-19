@@ -1,10 +1,16 @@
 # Multi-Brand Marketing Campaign Performance Analysis
 
-Phân tích hiệu quả chiến dịch marketing của Nykaa, Purplle và Tira nhằm đánh giá KPI, tìm business insight và đề xuất hành động.
+Phân tích hiệu quả chiến dịch marketing của Nykaa, Purplle và Tira nhằm đánh giá KPI, tìm business insight, dự đoán Revenue và hỗ trợ ra quyết định marketing.
 
-## Loại bài toán
+## Phạm vi project
 
-Đây là project **Data Analysis / EDA / Business Analytics**. Phạm vi hiện tại chưa sử dụng Machine Learning.
+Project hiện có 2 đề tài chính:
+
+1. **Multi-Brand Marketing Campaign Performance Analysis**  
+   Data Analysis / EDA / Business Analytics để phân tích hiệu quả brand, channel, campaign type, customer segment và xu hướng tháng.
+
+2. **Revenue Prediction for Marketing Campaigns**  
+   Machine Learning regression để dự đoán `Revenue` theo 2 scenario: pre-campaign và after-funnel.
 
 ## Mục tiêu
 
@@ -91,14 +97,67 @@ App tự tìm CSV trong `data/processed/`, ưu tiên file có chữ `features` t
 
 Đề tài 2 mở rộng project sang bài toán **Revenue Prediction for Marketing Campaigns**. Phần này chạy sau EDA / Business Analytics và không thay đổi logic phân tích cũ.
 
-Mục tiêu:
+### Mục tiêu
 
 - Dự đoán `Revenue` của marketing campaign.
 - So sánh hai scenario model:
   - **Pre-campaign model**: dùng thông tin biết trước khi campaign chạy, phục vụ planning.
   - **After-funnel model**: dùng thêm funnel metrics, là late-stage prediction để so sánh hiệu suất mô hình.
 
-Train model:
+### Feature sets
+
+Pre-campaign model dùng feature gốc:
+
+```text
+Brand, Campaign_Type, Target_Audience, Duration,
+Channel_Used, Acquisition_Cost, Language,
+Customer_Segment, Month, Quarter
+```
+
+Feature engineering bổ sung không leakage:
+
+```text
+Channel_Count
+Is_Multi_Channel
+Duration_Group
+Cost_Level
+Month_Sin
+Month_Cos
+Brand_Campaign_Type
+Brand_Customer_Segment
+Channel_Campaign_Type
+```
+
+After-funnel model dùng toàn bộ feature pre-campaign và thêm:
+
+```text
+Impressions, Clicks, Leads, Conversions,
+CTR, Lead_Rate, Conversion_Rate, Cost_per_Conversion
+```
+
+Các cột luôn bị loại để tránh leakage:
+
+```text
+Revenue
+ROI
+Revenue_per_Conversion
+Revenue_per_Click
+```
+
+### Model hiện tại
+
+Pipeline train các model:
+
+```text
+DummyRegressor
+Ridge
+RandomForestRegressor
+XGBRegressor nếu môi trường có xgboost
+```
+
+Best model được chọn riêng cho từng scenario theo RMSE thấp nhất. Target được train bằng `log1p(Revenue)` và dự đoán được đổi ngược bằng `expm1()`.
+
+### Train model
 
 ```bash
 venv/bin/python src/train_revenue_prediction.py
@@ -116,10 +175,20 @@ notebooks/03_revenue_prediction.ipynb
 reports/revenue_prediction_report.md
 ```
 
+### Streamlit Dashboard
+
 Chạy dashboard sau khi train:
 
 ```bash
 venv/bin/python -m streamlit run app/streamlit_app.py
 ```
 
-Mở tab **Revenue Prediction ML** để chọn scenario, nhập feature và dự đoán Revenue. Streamlit chỉ load model đã train sẵn, không train model trong app.
+Mở tab **Revenue Prediction ML** để:
+
+- Nhập feature và dự đoán Revenue.
+- Xem metrics MAE, RMSE, R2, MAPE.
+- So sánh model theo RMSE.
+- Xem feature importance.
+- Xem cây quyết định đại diện của Random Forest.
+
+Streamlit chỉ load model đã train sẵn, không train model trong app.

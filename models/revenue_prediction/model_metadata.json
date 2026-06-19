@@ -18,7 +18,16 @@
         "Language",
         "Customer_Segment",
         "Month",
-        "Quarter"
+        "Quarter",
+        "Channel_Count",
+        "Is_Multi_Channel",
+        "Duration_Group",
+        "Cost_Level",
+        "Month_Sin",
+        "Month_Cos",
+        "Brand_Campaign_Type",
+        "Brand_Customer_Segment",
+        "Channel_Campaign_Type"
       ],
       "categorical_features": [
         "Brand",
@@ -26,20 +35,29 @@
         "Target_Audience",
         "Channel_Used",
         "Language",
-        "Customer_Segment"
+        "Customer_Segment",
+        "Duration_Group",
+        "Cost_Level",
+        "Brand_Campaign_Type",
+        "Brand_Customer_Segment",
+        "Channel_Campaign_Type"
       ],
       "numeric_features": [
         "Duration",
         "Acquisition_Cost",
         "Month",
-        "Quarter"
+        "Quarter",
+        "Channel_Count",
+        "Is_Multi_Channel",
+        "Month_Sin",
+        "Month_Cos"
       ],
       "late_stage_prediction": false,
       "test_metrics": {
-        "mae": 219099.7392139298,
-        "rmse": 346651.7583943707,
-        "r2": 0.4711874553315639,
-        "mape": 54.15954418774399
+        "mae": 218570.98262979576,
+        "rmse": 345649.07946151047,
+        "r2": 0.4742421772523271,
+        "mape": 54.145181202242924
       }
     },
     "after_funnel": {
@@ -55,6 +73,15 @@
         "Customer_Segment",
         "Month",
         "Quarter",
+        "Channel_Count",
+        "Is_Multi_Channel",
+        "Duration_Group",
+        "Cost_Level",
+        "Month_Sin",
+        "Month_Cos",
+        "Brand_Campaign_Type",
+        "Brand_Customer_Segment",
+        "Channel_Campaign_Type",
         "Impressions",
         "Clicks",
         "Leads",
@@ -70,13 +97,22 @@
         "Target_Audience",
         "Channel_Used",
         "Language",
-        "Customer_Segment"
+        "Customer_Segment",
+        "Duration_Group",
+        "Cost_Level",
+        "Brand_Campaign_Type",
+        "Brand_Customer_Segment",
+        "Channel_Campaign_Type"
       ],
       "numeric_features": [
         "Duration",
         "Acquisition_Cost",
         "Month",
         "Quarter",
+        "Channel_Count",
+        "Is_Multi_Channel",
+        "Month_Sin",
+        "Month_Cos",
         "Impressions",
         "Clicks",
         "Leads",
@@ -88,10 +124,10 @@
       ],
       "late_stage_prediction": true,
       "test_metrics": {
-        "mae": 155464.99011310877,
-        "rmse": 234513.455331755,
-        "r2": 0.757980440943196,
-        "mape": 35.60125168267421
+        "mae": 155274.99960468244,
+        "rmse": 234101.9471089784,
+        "r2": 0.7588290545883858,
+        "mape": 35.55168374154379
       }
     }
   }

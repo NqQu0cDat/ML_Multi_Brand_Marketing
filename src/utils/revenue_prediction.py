@@ -30,7 +30,7 @@ except ImportError:  # pragma: no cover - phụ thuộc môi trường cài đ�
 RANDOM_STATE = 42
 TARGET = "Revenue"
 
-FEATURE_PRE_CAMPAIGN = [
+FEATURE_PRE_CAMPAIGN_CO_BAN = [
     "Brand",
     "Campaign_Type",
     "Target_Audience",
@@ -42,6 +42,20 @@ FEATURE_PRE_CAMPAIGN = [
     "Month",
     "Quarter",
 ]
+
+FEATURE_PRE_CAMPAIGN_TAO_THEM = [
+    "Channel_Count",
+    "Is_Multi_Channel",
+    "Duration_Group",
+    "Cost_Level",
+    "Month_Sin",
+    "Month_Cos",
+    "Brand_Campaign_Type",
+    "Brand_Customer_Segment",
+    "Channel_Campaign_Type",
+]
+
+FEATURE_PRE_CAMPAIGN = FEATURE_PRE_CAMPAIGN_CO_BAN + FEATURE_PRE_CAMPAIGN_TAO_THEM
 
 FEATURE_AFTER_FUNNEL = FEATURE_PRE_CAMPAIGN + [
     "Impressions",
@@ -111,6 +125,75 @@ class KetQuaScenario:
     feature_importance: list[dict[str, float | str]]
 
 
+
+def chia_an_toan(tu_so: pd.Series, mau_so: pd.Series) -> pd.Series:
+    """Chia an toàn và trả 0 khi mẫu số bằng 0."""
+    ket_qua = tu_so.div(mau_so.where(mau_so != 0))
+    return ket_qua.replace([np.inf, -np.inf], np.nan).fillna(0)
+
+
+def tao_nhom_theo_phan_vi(du_lieu: pd.DataFrame, cot: str, cot_moi: str) -> None:
+    """Tạo nhóm Low/Medium/High theo phân vị, fallback khi dữ liệu ít biến động."""
+    try:
+        du_lieu[cot_moi] = pd.qcut(
+            du_lieu[cot],
+            q=3,
+            labels=["Low", "Medium", "High"],
+            duplicates="drop",
+        ).astype("string")
+    except ValueError:
+        du_lieu[cot_moi] = "Medium"
+    du_lieu[cot_moi] = du_lieu[cot_moi].fillna("Unknown")
+
+
+def tao_feature_revenue_prediction(du_lieu: pd.DataFrame) -> pd.DataFrame:
+    """Tạo feature phục vụ Revenue Prediction, ưu tiên feature không gây leakage."""
+    du_lieu = du_lieu.copy()
+
+    if "Date" in du_lieu.columns:
+        du_lieu["Date"] = pd.to_datetime(du_lieu["Date"], errors="coerce")
+        if "Month" not in du_lieu.columns:
+            du_lieu["Month"] = du_lieu["Date"].dt.month
+        if "Quarter" not in du_lieu.columns:
+            du_lieu["Quarter"] = du_lieu["Date"].dt.quarter
+
+    if "Month" in du_lieu.columns:
+        thang = pd.to_numeric(du_lieu["Month"], errors="coerce").fillna(1)
+        du_lieu["Month_Sin"] = np.sin(2 * np.pi * thang / 12)
+        du_lieu["Month_Cos"] = np.cos(2 * np.pi * thang / 12)
+
+    if "Channel_Used" in du_lieu.columns:
+        chuoi_kenh = du_lieu["Channel_Used"].fillna("").astype(str)
+        du_lieu["Channel_Count"] = chuoi_kenh.apply(
+            lambda gia_tri: len([kenh for kenh in gia_tri.split(",") if kenh.strip()])
+        )
+        du_lieu["Is_Multi_Channel"] = (du_lieu["Channel_Count"] > 1).astype(int)
+
+    if "Duration" in du_lieu.columns:
+        tao_nhom_theo_phan_vi(du_lieu, "Duration", "Duration_Group")
+    if "Acquisition_Cost" in du_lieu.columns:
+        tao_nhom_theo_phan_vi(du_lieu, "Acquisition_Cost", "Cost_Level")
+
+    for cot_moi, cot_trai, cot_phai in [
+        ("Brand_Campaign_Type", "Brand", "Campaign_Type"),
+        ("Brand_Customer_Segment", "Brand", "Customer_Segment"),
+        ("Channel_Campaign_Type", "Channel_Used", "Campaign_Type"),
+    ]:
+        if {cot_trai, cot_phai}.issubset(du_lieu.columns):
+            du_lieu[cot_moi] = (
+                du_lieu[cot_trai].fillna("Unknown").astype(str)
+                + " | "
+                + du_lieu[cot_phai].fillna("Unknown").astype(str)
+            )
+
+    if "Conversion_Rate" not in du_lieu.columns and {"Conversions", "Leads"}.issubset(du_lieu.columns):
+        du_lieu["Conversion_Rate"] = chia_an_toan(du_lieu["Conversions"], du_lieu["Leads"])
+    if "Cost_per_Conversion" not in du_lieu.columns and {"Acquisition_Cost", "Conversions"}.issubset(du_lieu.columns):
+        du_lieu["Cost_per_Conversion"] = chia_an_toan(du_lieu["Acquisition_Cost"], du_lieu["Conversions"])
+
+    return du_lieu
+
+
 def tai_du_lieu_revenue(duong_dan_csv: str | Path) -> pd.DataFrame:
     """Tải dữ liệu feature và bổ sung alias nội bộ nếu dataset dùng tên KPI khác."""
     duong_dan_csv = Path(duong_dan_csv)
@@ -129,7 +212,7 @@ def tai_du_lieu_revenue(duong_dan_csv: str | Path) -> pd.DataFrame:
                 du_lieu[cot_chuan] = du_lieu[cot_alias]
                 break
 
-    return du_lieu
+    return tao_feature_revenue_prediction(du_lieu)
 
 
 def kiem_tra_cot_bat_buoc(du_lieu: pd.DataFrame, feature_columns: list[str]) -> None:

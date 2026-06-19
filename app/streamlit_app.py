@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -16,6 +17,14 @@ import streamlit as st
 
 
 THU_MUC_GOC = Path(__file__).resolve().parents[1]
+DUONG_DAN_SRC = THU_MUC_GOC / "src"
+for duong_dan_import in [THU_MUC_GOC, DUONG_DAN_SRC]:
+    duong_dan_chuoi = str(duong_dan_import)
+    if duong_dan_chuoi not in sys.path:
+        sys.path.insert(0, duong_dan_chuoi)
+
+from utils.revenue_prediction import tao_feature_revenue_prediction
+
 THU_MUC_DU_LIEU = THU_MUC_GOC / "data" / "processed"
 THU_MUC_BIEU_DO = THU_MUC_GOC / "results" / "plots"
 DUONG_DAN_TONG_HOP = THU_MUC_GOC / "results" / "metrics" / "eda_summary.json"
@@ -81,7 +90,7 @@ def tai_du_lieu(duong_dan: str) -> pd.DataFrame:
         du_lieu["Conversion_Rate"] = du_lieu["CVR"]
     if "Cost_per_Conversion" not in du_lieu.columns and "CPA" in du_lieu.columns:
         du_lieu["Cost_per_Conversion"] = du_lieu["CPA"]
-    return du_lieu
+    return tao_feature_revenue_prediction(du_lieu)
 
 
 @st.cache_data(show_spinner=False)
@@ -364,6 +373,59 @@ def lay_options_categorical(du_lieu: pd.DataFrame, cot: str) -> list[str]:
     return options if options else [""]
 
 
+
+def hien_thi_anh_ml(ten_tep: str, caption: str) -> None:
+    """Hiển thị ảnh ML nếu tồn tại."""
+    duong_dan = THU_MUC_BIEU_DO / "ml" / ten_tep
+    if duong_dan.exists():
+        st.image(str(duong_dan), caption=caption, width="stretch")
+
+
+def hien_thi_feature_importance_ml(scenario_summary: dict[str, Any]) -> None:
+    """Hiển thị bảng và biểu đồ feature importance."""
+    importance = scenario_summary.get("feature_importance", [])
+    if not importance:
+        st.info("Best model hiện tại không cung cấp feature importance.")
+        return
+    bang_importance = pd.DataFrame(importance).head(15)
+    bang_importance["importance_percent"] = bang_importance["importance"] * 100
+    st.plotly_chart(
+        px.bar(
+            bang_importance.sort_values("importance_percent"),
+            x="importance_percent",
+            y="feature",
+            orientation="h",
+            title="Top feature ảnh hưởng đến dự đoán",
+            labels={"importance_percent": "Importance (%)", "feature": "Feature"},
+        ),
+        width="stretch",
+    )
+    st.dataframe(
+        bang_importance.rename(
+            columns={"feature": "Feature", "importance": "Importance", "importance_percent": "Importance (%)"}
+        ),
+        width="stretch",
+        hide_index=True,
+    )
+
+
+def hien_thi_model_overview_ml(scenario: str, scenario_meta: dict[str, Any], scenario_summary: dict[str, Any]) -> None:
+    """Hiển thị tổng quan model ML đang được dùng."""
+    cot_trai, cot_phai, cot_ba = st.columns(3)
+    cot_trai.metric("Best model", scenario_meta.get("best_model", "N/A"))
+    cot_phai.metric("Số feature gốc", len(scenario_meta.get("features", [])))
+    cot_ba.metric("Số feature sau encoding", len(scenario_summary.get("feature_importance", [])) or "N/A")
+
+    metrics = scenario_meta.get("test_metrics", {})
+    if metrics:
+        hien_thi_metrics_ml(metrics)
+
+    if scenario == "pre_campaign":
+        st.info("Pre-campaign chỉ dùng thông tin có thể biết trước khi chạy campaign. Không dùng funnel metrics.")
+    else:
+        st.warning("After-funnel là late-stage prediction vì cần Impressions, Clicks, Leads và Conversions.")
+
+
 def tao_form_du_doan_ml(
     du_lieu: pd.DataFrame,
     feature_columns: list[str],
@@ -389,10 +451,14 @@ def tao_form_du_doan_ml(
     for index, cot in enumerate(numeric_features):
         mac_dinh = lay_gia_tri_mac_dinh(du_lieu, cot)
         buoc = 1.0 if cot in {"Duration", "Month", "Quarter", "Impressions", "Clicks", "Leads", "Conversions"} else 0.01
+        min_value = -1.0 if cot in {"Month_Sin", "Month_Cos"} else 0.0
+        max_value = 1.0 if cot in {"Month_Sin", "Month_Cos"} else None
+        mac_dinh = max(min_value, min(float(mac_dinh), max_value)) if max_value is not None else max(min_value, float(mac_dinh))
         with cac_cot_num[index % 3]:
             du_lieu_input[cot] = st.number_input(
                 cot,
-                min_value=0.0,
+                min_value=min_value,
+                max_value=max_value,
                 value=float(mac_dinh),
                 step=buoc,
                 key=f"ml_{scenario}_{cot}",
@@ -428,6 +494,7 @@ def hien_thi_revenue_prediction_ml(du_lieu: pd.DataFrame) -> None:
     )
     scenario = "pre_campaign" if scenario_label == "Pre-campaign" else "after_funnel"
     scenario_meta = metadata.get("scenarios", {}).get(scenario, {})
+    scenario_summary = summary.get("scenarios", {}).get(scenario, {})
     feature_columns = scenario_meta.get("features", [])
     model_file = metadata.get("model_files", {}).get(scenario, "")
     duong_dan_model = THU_MUC_MODEL_ML / model_file
@@ -449,28 +516,62 @@ def hien_thi_revenue_prediction_ml(du_lieu: pd.DataFrame) -> None:
         st.code("venv/bin/python src/train_revenue_prediction.py", language="bash")
         return
 
-    du_lieu_input = tao_form_du_doan_ml(du_lieu, feature_columns, scenario)
-    if st.button("Predict Revenue", type="primary"):
-        try:
-            du_doan_log = model.predict(du_lieu_input)
-            du_doan = float(np.maximum(np.expm1(du_doan_log), 0)[0])
-        except Exception as loi:
-            st.error(f"Không thể dự đoán Revenue: {loi}")
-            return
+    tab_du_doan, tab_hieu_suat, tab_giai_thich = st.tabs(
+        ["Dự đoán", "Hiệu suất model", "Giải thích model"]
+    )
 
-        st.metric("Predicted Revenue", dinh_dang_tien(du_doan))
-        st.caption(f"Scenario: {TEN_SCENARIO_ML[scenario]} | Best model: {scenario_meta.get('best_model', 'N/A')}")
-        metrics = scenario_meta.get("test_metrics", {})
-        if metrics:
-            hien_thi_metrics_ml(metrics)
+    with tab_du_doan:
+        hien_thi_model_overview_ml(scenario, scenario_meta, scenario_summary)
+        with st.form(f"form_du_doan_{scenario}"):
+            du_lieu_input = tao_form_du_doan_ml(du_lieu, feature_columns, scenario)
+            submitted = st.form_submit_button("Predict Revenue", type="primary")
+        if submitted:
+            try:
+                du_doan_log = model.predict(du_lieu_input)
+                du_doan = float(np.maximum(np.expm1(du_doan_log), 0)[0])
+            except Exception as loi:
+                st.error(f"Không thể dự đoán Revenue: {loi}")
+                return
 
-    scenario_summary = summary.get("scenarios", {}).get(scenario, {})
-    if scenario_summary:
+            st.metric("Predicted Revenue", dinh_dang_tien(du_doan))
+            st.caption(
+                f"Scenario: {TEN_SCENARIO_ML[scenario]} | "
+                f"Best model: {scenario_meta.get('best_model', 'N/A')}"
+            )
+            with st.expander("Input đang dùng để dự đoán"):
+                st.dataframe(du_lieu_input, width="stretch", hide_index=True)
+
+    with tab_hieu_suat:
         st.markdown("**Model comparison trên test set**")
         bang_metrics = pd.DataFrame(scenario_summary.get("metrics", {})).T.reset_index()
         if not bang_metrics.empty:
             bang_metrics = bang_metrics.rename(columns={"index": "Model"})
             st.dataframe(bang_metrics, width="stretch", hide_index=True)
+            st.plotly_chart(
+                px.bar(
+                    bang_metrics,
+                    x="Model",
+                    y="rmse",
+                    title="RMSE theo model",
+                    labels={"rmse": "RMSE"},
+                ),
+                width="stretch",
+            )
+        cot_trai, cot_phai = st.columns(2)
+        with cot_trai:
+            ten_anh = "31_actual_vs_predicted_pre_campaign.png" if scenario == "pre_campaign" else "33_actual_vs_predicted_after_funnel.png"
+            hien_thi_anh_ml(ten_anh, "Actual vs Predicted")
+        with cot_phai:
+            ten_anh = "32_residual_distribution_pre_campaign.png" if scenario == "pre_campaign" else "34_residual_distribution_after_funnel.png"
+            hien_thi_anh_ml(ten_anh, "Residual distribution")
+
+    with tab_giai_thich:
+        st.markdown("**Feature importance**")
+        hien_thi_feature_importance_ml(scenario_summary)
+        st.markdown("**Cây quyết định đại diện**")
+        ten_cay = "37_decision_tree_pre_campaign.png" if scenario == "pre_campaign" else "39_decision_tree_after_funnel.png"
+        hien_thi_anh_ml(ten_cay, "Representative decision tree, hiển thị đến depth 3")
+        st.caption("Random Forest gồm nhiều cây; ảnh này chỉ là một cây đại diện để dễ đọc.")
 
 
 def kiem_tra_cot(du_lieu: pd.DataFrame, cac_cot: Iterable[str]) -> list[str]:
