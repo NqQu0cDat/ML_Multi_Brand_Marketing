@@ -24,7 +24,7 @@ CAC_FEATURE_TY_LE = [
     "Lead_Rate",
     "Conversion_Rate",
     "Revenue_per_Conversion",
-    "Cost_per_Conversion",
+    "Total_Cost",
     "Revenue_per_Click",
 ]
 
@@ -86,9 +86,10 @@ def tao_feature_marketing(
         du_lieu_feature["Revenue"],
         du_lieu_feature["Conversions"],
     )
-    du_lieu_feature["Cost_per_Conversion"] = chia_an_toan(
-        du_lieu_feature["Acquisition_Cost"],
-        du_lieu_feature["Conversions"],
+    # Acquisition_Cost là chi phí trên MỘT conversion (CPA),
+    # khớp với ROI = Revenue / (Acquisition_Cost * Conversions) - 1
+    du_lieu_feature["Total_Cost"] = (
+        du_lieu_feature["Acquisition_Cost"] * du_lieu_feature["Conversions"]
     )
     du_lieu_feature["Revenue_per_Click"] = chia_an_toan(
         du_lieu_feature["Revenue"],

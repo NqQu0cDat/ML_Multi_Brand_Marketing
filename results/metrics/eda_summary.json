@@ -61,7 +61,7 @@
   "top_ctr_channel": [
     {
       "Channel_Used": "Facebook, WhatsApp",
-      "CTR": 0.0874030467944052
+      "CTR": 0.08740304679440525
     }
   ],
   "top_cvr_channel": [
@@ -73,13 +73,13 @@
   "lowest_cpa_campaign_type": [
     {
       "Campaign_Type": "Paid Ads",
-      "Cost_per_Conversion": 2.02441158300627
+      "Acquisition_Cost": 371.7564600546826
     }
   ],
   "top_revenue_per_click_brand": [
     {
       "Brand": "Nykaa",
-      "Revenue_per_Click": 109.82966483657533
+      "Revenue_per_Click": 109.82966483657535
     }
   ]
 }

@@ -266,7 +266,7 @@ Các cột bị loại khỏi cả hai scenario:
 {', '.join(summary['leakage_prevention']['excluded_columns'])}
 ```
 
-Pre-campaign model không dùng Impressions, Clicks, Leads, Conversions hoặc KPI sinh từ funnel. After-funnel model phải được hiểu là late-stage prediction, không phải dự đoán trước campaign.
+Pre-campaign model không dùng Impressions, Clicks, Leads, Conversions, Acquisition_Cost (chi phí trên một conversion), Total_Cost hoặc KPI sinh từ funnel. After-funnel model phải được hiểu là late-stage prediction, không phải dự đoán trước campaign.
 
 ## 6. Train/Test Split Strategy
 
@@ -312,7 +312,7 @@ Pre-campaign model không dùng Impressions, Clicks, Leads, Conversions hoặc K
 
 ## 10. Interpretation
 
-Pre-campaign model phù hợp để ước lượng Revenue ở giai đoạn lập kế hoạch vì chỉ dùng thông tin biết trước. After-funnel model thường có nhiều tín hiệu hơn vì đã biết funnel metrics, nên cần diễn giải là dự đoán late-stage.
+Pre-campaign model chỉ dùng thông tin biết trước, với R2 = **{dinh_dang_metric(pre['best_metrics']['r2'])}**. R2 gần 0 hoặc âm nghĩa là các thuộc tính này không dự đoán được Revenue, không nên dùng model để lập ngân sách. Muốn cải thiện cần dữ liệu biết trước khác, ví dụ ngân sách dự kiến. After-funnel model thường có nhiều tín hiệu hơn vì đã biết funnel metrics, nên cần diễn giải là dự đoán late-stage.
 
 ## 11. Limitations
 

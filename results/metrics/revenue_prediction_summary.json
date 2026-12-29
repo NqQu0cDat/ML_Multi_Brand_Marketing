@@ -2,7 +2,7 @@
   "project_name": "Revenue Prediction for Marketing Campaigns",
   "target": "Revenue",
   "rows": 166665,
-  "columns": 37,
+  "columns": 36,
   "leakage_prevention": {
     "excluded_columns": [
       "Revenue",
@@ -32,7 +32,6 @@
         "Target_Audience",
         "Duration",
         "Channel_Used",
-        "Acquisition_Cost",
         "Language",
         "Customer_Segment",
         "Month",
@@ -40,7 +39,6 @@
         "Channel_Count",
         "Is_Multi_Channel",
         "Duration_Group",
-        "Cost_Level",
         "Month_Sin",
         "Month_Cos",
         "Brand_Campaign_Type",
@@ -55,14 +53,12 @@
         "Language",
         "Customer_Segment",
         "Duration_Group",
-        "Cost_Level",
         "Brand_Campaign_Type",
         "Brand_Customer_Segment",
         "Channel_Campaign_Type"
       ],
       "numeric_features": [
         "Duration",
-        "Acquisition_Cost",
         "Month",
         "Quarter",
         "Channel_Count",
@@ -91,125 +87,125 @@
           "mape": 116.55086689185154
         },
         "ridge": {
-          "mae": 231123.68975567835,
-          "rmse": 373660.6359354875,
-          "r2": 0.3855739345236311,
-          "mape": 57.39097511995204
+          "mae": 325163.22816834826,
+          "rmse": 505142.3526843743,
+          "r2": -0.12290366500189953,
+          "mape": 117.58740117772015
         },
         "random_forest": {
-          "mae": 218570.98262979576,
-          "rmse": 345649.07946151047,
-          "r2": 0.4742421772523271,
-          "mape": 54.145181202242924
+          "mae": 325206.9423835378,
+          "rmse": 505937.13081593136,
+          "r2": -0.12643994089881283,
+          "mape": 116.80216354152829
         }
       },
-      "best_model": "random_forest",
+      "best_model": "ridge",
       "best_metrics": {
-        "mae": 218570.98262979576,
-        "rmse": 345649.07946151047,
-        "r2": 0.4742421772523271,
-        "mape": 54.145181202242924
+        "mae": 325163.22816834826,
+        "rmse": 505142.3526843743,
+        "r2": -0.12290366500189953,
+        "mape": 117.58740117772015
       },
       "feature_importance": [
         {
-          "feature": "num__Acquisition_Cost",
-          "importance": 0.9460348690056838
+          "feature": "cat__Channel_Campaign_Type_Email, Facebook, Instagram | Email",
+          "importance": 0.10352550057152515
         },
         {
-          "feature": "num__Duration",
-          "importance": 0.006064693410580161
+          "feature": "cat__Channel_Campaign_Type_Email, WhatsApp, YouTube | Social Media",
+          "importance": 0.09621890963908936
         },
         {
-          "feature": "num__Month",
-          "importance": 0.0023948626435362315
+          "feature": "cat__Channel_Campaign_Type_Facebook, Google | Influencer",
+          "importance": 0.09189541863793407
         },
         {
-          "feature": "num__Month_Sin",
-          "importance": 0.0023495961544245008
+          "feature": "cat__Channel_Campaign_Type_Facebook, WhatsApp, YouTube | Influencer",
+          "importance": 0.08780996473082327
         },
         {
-          "feature": "num__Month_Cos",
-          "importance": 0.0022318465705795866
+          "feature": "cat__Channel_Campaign_Type_Google, WhatsApp, YouTube | Email",
+          "importance": 0.07963755653488092
         },
         {
-          "feature": "num__Channel_Count",
-          "importance": 0.0009381326404631877
+          "feature": "cat__Channel_Campaign_Type_Instagram, WhatsApp | Social Media",
+          "importance": 0.07743659065276368
         },
         {
-          "feature": "cat__Language_Hindi",
-          "importance": 0.0008917697681025185
+          "feature": "cat__Channel_Campaign_Type_Email, Facebook, WhatsApp | SEO",
+          "importance": 0.07703281267720584
         },
         {
-          "feature": "cat__Language_English",
-          "importance": 0.0008441720282624142
+          "feature": "cat__Channel_Campaign_Type_Facebook, WhatsApp, YouTube | SEO",
+          "importance": 0.07641809517306435
         },
         {
-          "feature": "cat__Language_Tamil",
-          "importance": 0.0008426270396469848
+          "feature": "cat__Channel_Campaign_Type_Email, Google, YouTube | Social Media",
+          "importance": 0.07362612583962236
         },
         {
-          "feature": "cat__Language_Bengali",
-          "importance": 0.0008176138452608654
+          "feature": "cat__Channel_Campaign_Type_Facebook, Google, WhatsApp | Social Media",
+          "importance": 0.0731751378979151
         },
         {
-          "feature": "cat__Target_Audience_Working Women",
-          "importance": 0.0007840029594987404
+          "feature": "cat__Channel_Campaign_Type_Email, Facebook | Influencer",
+          "importance": 0.07311622553699883
         },
         {
-          "feature": "cat__Duration_Group_Medium",
-          "importance": 0.0007565139686396973
+          "feature": "cat__Channel_Campaign_Type_Google, Instagram, WhatsApp | Social Media",
+          "importance": 0.07013166359939675
         },
         {
-          "feature": "cat__Target_Audience_Youth",
-          "importance": 0.0007518293676635266
+          "feature": "cat__Channel_Campaign_Type_Email, Google, WhatsApp | Paid Ads",
+          "importance": 0.06959098869603124
         },
         {
-          "feature": "cat__Target_Audience_College Students",
-          "importance": 0.0007336426071042456
+          "feature": "cat__Channel_Campaign_Type_Email, Google, WhatsApp | Social Media",
+          "importance": 0.06476451055128764
         },
         {
-          "feature": "cat__Target_Audience_Premium Shoppers",
-          "importance": 0.0007295376297312067
+          "feature": "cat__Channel_Campaign_Type_Instagram, WhatsApp | Paid Ads",
+          "importance": 0.06402617494931828
         },
         {
-          "feature": "cat__Target_Audience_Tier 2 City Customers",
-          "importance": 0.0007009911564972075
+          "feature": "cat__Channel_Campaign_Type_Facebook, Google, Instagram | Influencer",
+          "importance": 0.06386667469713138
         },
         {
-          "feature": "cat__Customer_Segment_Working Women",
-          "importance": 0.0005448939213282118
+          "feature": "cat__Channel_Campaign_Type_Google, WhatsApp | Paid Ads",
+          "importance": 0.061228523273666534
         },
         {
-          "feature": "cat__Customer_Segment_College Students",
-          "importance": 0.0005303751294294593
+          "feature": "cat__Channel_Campaign_Type_Google, WhatsApp, YouTube | Influencer",
+          "importance": 0.06120907845623717
         },
         {
-          "feature": "cat__Customer_Segment_Tier 2 City Customers",
-          "importance": 0.0005242709429986124
+          "feature": "cat__Channel_Campaign_Type_Email, Facebook, YouTube | SEO",
+          "importance": 0.06116030952249064
         },
         {
-          "feature": "cat__Customer_Segment_Premium Shoppers",
-          "importance": 0.0005187385617276264
+          "feature": "cat__Channel_Campaign_Type_Facebook, WhatsApp | Email",
+          "importance": 0.060936546291371574
         },
         {
-          "feature": "cat__Brand_Purplle",
-          "importance": 0.000458762708403953
+          "feature": "cat__Channel_Campaign_Type_Facebook, Google, Instagram | Social Media",
+          "importance": 0.06060176377988373
         },
         {
-          "feature": "cat__Customer_Segment_Youth",
-          "importance": 0.000457205072433133
+          "feature": "cat__Channel_Campaign_Type_Email, Instagram, WhatsApp | Social Media",
+          "importance": 0.06013145783795502
         },
         {
-          "feature": "cat__Brand_Tira",
-          "importance": 0.00044675218143560593
+          "feature": "cat__Channel_Campaign_Type_Instagram, WhatsApp, YouTube | Paid Ads",
+          "importance": 0.059024870165471935
         },
         {
-          "feature": "num__Quarter",
-          "importance": 0.00044256991949726736
+          "feature": "cat__Channel_Campaign_Type_Email, YouTube | Social Media",
+          "importance": 0.05532246822970968
         },
         {
-          "feature": "cat__Brand_Nykaa",
-          "importance": 0.0003992601428244163
+          "feature": "cat__Channel_Campaign_Type_Facebook, Google | Paid Ads",
+          "importance": 0.05495865481823224
         }
       ]
     },
@@ -223,7 +219,6 @@
         "Target_Audience",
         "Duration",
         "Channel_Used",
-        "Acquisition_Cost",
         "Language",
         "Customer_Segment",
         "Month",
@@ -231,7 +226,6 @@
         "Channel_Count",
         "Is_Multi_Channel",
         "Duration_Group",
-        "Cost_Level",
         "Month_Sin",
         "Month_Cos",
         "Brand_Campaign_Type",
@@ -244,7 +238,8 @@
         "CTR",
         "Lead_Rate",
         "Conversion_Rate",
-        "Cost_per_Conversion"
+        "Acquisition_Cost",
+        "Total_Cost"
       ],
       "categorical_features": [
         "Brand",
@@ -254,14 +249,12 @@
         "Language",
         "Customer_Segment",
         "Duration_Group",
-        "Cost_Level",
         "Brand_Campaign_Type",
         "Brand_Customer_Segment",
         "Channel_Campaign_Type"
       ],
       "numeric_features": [
         "Duration",
-        "Acquisition_Cost",
         "Month",
         "Quarter",
         "Channel_Count",
@@ -275,7 +268,8 @@
         "CTR",
         "Lead_Rate",
         "Conversion_Rate",
-        "Cost_per_Conversion"
+        "Acquisition_Cost",
+        "Total_Cost"
       ],
       "split_info": {
         "strategy": "temporal_strict_date_boundary",
@@ -298,125 +292,125 @@
           "mape": 116.55086689185154
         },
         "ridge": {
-          "mae": 164907.31820213457,
-          "rmse": 255274.11473959338,
-          "r2": 0.7132334499025399,
-          "mape": 38.405794460791654
+          "mae": 165383.2374796201,
+          "rmse": 259929.21846694482,
+          "r2": 0.7026793072291323,
+          "mape": 38.13091215434826
         },
         "random_forest": {
-          "mae": 155274.99960468244,
-          "rmse": 234101.9471089784,
-          "r2": 0.7588290545883858,
-          "mape": 35.55168374154379
+          "mae": 155138.5014217886,
+          "rmse": 233819.75597288006,
+          "r2": 0.7594101286521425,
+          "mape": 35.56053858338003
         }
       },
       "best_model": "random_forest",
       "best_metrics": {
-        "mae": 155274.99960468244,
-        "rmse": 234101.9471089784,
-        "r2": 0.7588290545883858,
-        "mape": 35.55168374154379
+        "mae": 155138.5014217886,
+        "rmse": 233819.75597288006,
+        "r2": 0.7594101286521425,
+        "mape": 35.56053858338003
       },
       "feature_importance": [
         {
           "feature": "num__Conversions",
-          "importance": 0.955203891540598
+          "importance": 0.9553753403954626
         },
         {
           "feature": "num__Lead_Rate",
-          "importance": 0.003539627375311841
-        },
-        {
-          "feature": "num__CTR",
-          "importance": 0.003504383813390521
+          "importance": 0.00349591473250818
         },
         {
           "feature": "num__Impressions",
-          "importance": 0.003478380118821359
+          "importance": 0.0034741805504496415
+        },
+        {
+          "feature": "num__CTR",
+          "importance": 0.003468855270261146
         },
         {
           "feature": "num__Clicks",
-          "importance": 0.0030157884942984214
+          "importance": 0.0030054817199662003
         },
         {
           "feature": "num__Conversion_Rate",
-          "importance": 0.002703433498102885
-        },
-        {
-          "feature": "num__Cost_per_Conversion",
-          "importance": 0.0026405010160139987
+          "importance": 0.002700738616251587
         },
         {
           "feature": "num__Acquisition_Cost",
-          "importance": 0.0026165399707290034
+          "importance": 0.0026834881250296307
+        },
+        {
+          "feature": "num__Total_Cost",
+          "importance": 0.0026810378393493785
         },
         {
           "feature": "num__Leads",
-          "importance": 0.0025103847838554303
+          "importance": 0.002496270567176005
         },
         {
           "feature": "num__Duration",
-          "importance": 0.0024204036335065075
+          "importance": 0.0024055979502645257
         },
         {
           "feature": "num__Month",
-          "importance": 0.0009959329797809273
+          "importance": 0.0010097466042003082
         },
         {
           "feature": "num__Month_Sin",
-          "importance": 0.0009784976863274444
+          "importance": 0.0009586944462803118
         },
         {
           "feature": "num__Month_Cos",
-          "importance": 0.0008672164186258892
+          "importance": 0.000868125845161945
         },
         {
           "feature": "num__Channel_Count",
-          "importance": 0.00045472063816523966
+          "importance": 0.0004559620089123925
         },
         {
           "feature": "cat__Language_Hindi",
-          "importance": 0.0003178466030982014
+          "importance": 0.00031597764506944214
         },
         {
           "feature": "cat__Language_Bengali",
-          "importance": 0.000315960897053656
+          "importance": 0.00031571162001147997
         },
         {
           "feature": "cat__Language_English",
-          "importance": 0.00030602231465790914
+          "importance": 0.00031126228033192193
         },
         {
           "feature": "cat__Language_Tamil",
-          "importance": 0.0002953271655272831
-        },
-        {
-          "feature": "cat__Target_Audience_Youth",
-          "importance": 0.0002879600363179054
-        },
-        {
-          "feature": "cat__Target_Audience_Tier 2 City Customers",
-          "importance": 0.00028430964324043255
+          "importance": 0.00030596453154138446
         },
         {
           "feature": "cat__Duration_Group_Medium",
-          "importance": 0.0002802568580779625
+          "importance": 0.0002833336998706896
+        },
+        {
+          "feature": "cat__Target_Audience_Youth",
+          "importance": 0.00028266966775045995
         },
         {
           "feature": "cat__Target_Audience_Premium Shoppers",
-          "importance": 0.00027599055599037407
+          "importance": 0.00028134514358155356
+        },
+        {
+          "feature": "cat__Target_Audience_Tier 2 City Customers",
+          "importance": 0.0002806645356728768
         },
         {
           "feature": "cat__Target_Audience_College Students",
-          "importance": 0.00026916314495691637
+          "importance": 0.00026933393974466497
         },
         {
           "feature": "cat__Target_Audience_Working Women",
-          "importance": 0.0002617275809304453
+          "importance": 0.0002588311584489746
         },
         {
           "feature": "cat__Brand_Tira",
-          "importance": 0.0002278688960203708
+          "importance": 0.00022988715585768284
         }
       ]
     }

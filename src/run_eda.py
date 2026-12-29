@@ -34,7 +34,7 @@ CAC_COT_TUONG_QUAN = [
     "Lead_Rate",
     "Conversion_Rate",
     "Revenue_per_Conversion",
-    "Cost_per_Conversion",
+    "Total_Cost",
     "Revenue_per_Click",
 ]
 
@@ -196,7 +196,7 @@ def tao_notebook_eda(duong_dan_notebook: str | Path) -> None:
         ),
         ("11. Correlation heatmap", "../results/plots/eda/11_correlation_heatmap.png"),
         (
-            "12. Acquisition Cost vs Revenue scatter",
+            "12. CPA vs Revenue scatter",
             "../results/plots/eda/12_acquisition_cost_vs_revenue_scatter.png",
         ),
         ("13. CTR by Channel Used", "../results/plots/eda/13_ctr_by_channel_used.png"),
@@ -391,7 +391,7 @@ def chay_eda() -> None:
         alpha=0.35,
         linewidth=0,
     )
-    plt.title("Acquisition Cost vs Revenue")
+    plt.title("CPA (Acquisition_Cost) vs Revenue")
     luu_bieu_do(them_bieu_do("12_acquisition_cost_vs_revenue_scatter.png"))
 
     ctr_theo_kenh = ve_bar_trung_binh(
@@ -411,8 +411,8 @@ def chay_eda() -> None:
     cpa_theo_loai = ve_bar_trung_binh(
         du_lieu,
         "Campaign_Type",
-        "Cost_per_Conversion",
-        "CPA by Campaign Type",
+        "Acquisition_Cost",
+        "Average CPA by Campaign Type",
         them_bieu_do("15_cpa_by_campaign_type.png"),
     )
     rpc_theo_brand = ve_bar_trung_binh(
