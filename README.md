@@ -67,7 +67,8 @@ venv/bin/python src/build_business_analysis.py
 - Total Acquisition Cost
 - Average CTR
 - Average CVR
-- Average CPA
+- Average CPA (trung bình CPA từng campaign)
+- Aggregate CPA (tổng Acquisition Cost / tổng Conversions)
 - Total Campaigns
 - Revenue per Click
 
