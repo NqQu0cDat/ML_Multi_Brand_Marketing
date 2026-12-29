@@ -14,7 +14,7 @@
 
 - Dataset: `data/processed/marketing_campaigns_features.csv`.
 - Số dòng: **166,665**.
-- Số cột: **37**.
+- Số cột: **36**.
 - Target được train bằng `log1p(Revenue)` và đổi ngược bằng `expm1()` khi evaluate/predict.
 
 ## 4. Feature Sets
@@ -24,7 +24,7 @@
 Feature dùng trước khi campaign chạy:
 
 ```text
-Brand, Campaign_Type, Target_Audience, Duration, Channel_Used, Acquisition_Cost, Language, Customer_Segment, Month, Quarter, Channel_Count, Is_Multi_Channel, Duration_Group, Cost_Level, Month_Sin, Month_Cos, Brand_Campaign_Type, Brand_Customer_Segment, Channel_Campaign_Type
+Brand, Campaign_Type, Target_Audience, Duration, Channel_Used, Language, Customer_Segment, Month, Quarter, Channel_Count, Is_Multi_Channel, Duration_Group, Month_Sin, Month_Cos, Brand_Campaign_Type, Brand_Customer_Segment, Channel_Campaign_Type
 ```
 
 ### After-funnel
@@ -32,7 +32,7 @@ Brand, Campaign_Type, Target_Audience, Duration, Channel_Used, Acquisition_Cost,
 Feature late-stage, chỉ dùng khi đã có funnel metrics:
 
 ```text
-Brand, Campaign_Type, Target_Audience, Duration, Channel_Used, Acquisition_Cost, Language, Customer_Segment, Month, Quarter, Channel_Count, Is_Multi_Channel, Duration_Group, Cost_Level, Month_Sin, Month_Cos, Brand_Campaign_Type, Brand_Customer_Segment, Channel_Campaign_Type, Impressions, Clicks, Leads, Conversions, CTR, Lead_Rate, Conversion_Rate, Cost_per_Conversion
+Brand, Campaign_Type, Target_Audience, Duration, Channel_Used, Language, Customer_Segment, Month, Quarter, Channel_Count, Is_Multi_Channel, Duration_Group, Month_Sin, Month_Cos, Brand_Campaign_Type, Brand_Customer_Segment, Channel_Campaign_Type, Impressions, Clicks, Leads, Conversions, CTR, Lead_Rate, Conversion_Rate, Acquisition_Cost, Total_Cost
 ```
 
 ## 5. Leakage Prevention
@@ -43,7 +43,7 @@ Các cột bị loại khỏi cả hai scenario:
 Revenue, ROI, Revenue_per_Conversion, Revenue_per_Click
 ```
 
-Pre-campaign model không dùng Impressions, Clicks, Leads, Conversions hoặc KPI sinh từ funnel. After-funnel model phải được hiểu là late-stage prediction, không phải dự đoán trước campaign.
+Pre-campaign model không dùng Impressions, Clicks, Leads, Conversions, Acquisition_Cost (chi phí trên một conversion), Total_Cost hoặc KPI sinh từ funnel. After-funnel model phải được hiểu là late-stage prediction, không phải dự đoán trước campaign.
 
 ## 6. Train/Test Split Strategy
 
@@ -58,26 +58,26 @@ Pre-campaign model không dùng Impressions, Clicks, Leads, Conversions hoặc K
 | Model | MAE | RMSE | R2 | MAPE |
 |---|---:|---:|---:|---:|
 | dummy | 324,976.0217 | 505,861.0643 | -0.1261 | 116.5509% |
-| ridge | 231,123.6898 | 373,660.6359 | 0.3856 | 57.3910% |
-| random_forest | 218,570.9826 | 345,649.0795 | 0.4742 | 54.1452% |
+| ridge | 325,163.2282 | 505,142.3527 | -0.1229 | 117.5874% |
+| random_forest | 325,206.9424 | 505,937.1308 | -0.1264 | 116.8022% |
 
 ### After-funnel
 
 | Model | MAE | RMSE | R2 | MAPE |
 |---|---:|---:|---:|---:|
 | dummy | 324,976.0217 | 505,861.0643 | -0.1261 | 116.5509% |
-| ridge | 164,907.3182 | 255,274.1147 | 0.7132 | 38.4058% |
-| random_forest | 155,274.9996 | 234,101.9471 | 0.7588 | 35.5517% |
+| ridge | 165,383.2375 | 259,929.2185 | 0.7027 | 38.1309% |
+| random_forest | 155,138.5014 | 233,819.7560 | 0.7594 | 35.5605% |
 
 ![Model Comparison RMSE](../results/plots/ml/35_model_comparison_rmse.png)
 
 ## 8. Best Model for Pre-campaign
 
-- Best model: **random_forest**.
-- RMSE: **345,649.0795**.
-- MAE: **218,570.9826**.
-- R2: **0.4742**.
-- MAPE: **54.1452%**.
+- Best model: **ridge**.
+- RMSE: **505,142.3527**.
+- MAE: **325,163.2282**.
+- R2: **-0.1229**.
+- MAPE: **117.5874%**.
 
 ![Pre-campaign Actual vs Predicted](../results/plots/ml/31_actual_vs_predicted_pre_campaign.png)
 
@@ -86,10 +86,10 @@ Pre-campaign model không dùng Impressions, Clicks, Leads, Conversions hoặc K
 ## 9. Best Model for After-funnel
 
 - Best model: **random_forest**.
-- RMSE: **234,101.9471**.
-- MAE: **155,274.9996**.
-- R2: **0.7588**.
-- MAPE: **35.5517%**.
+- RMSE: **233,819.7560**.
+- MAE: **155,138.5014**.
+- R2: **0.7594**.
+- MAPE: **35.5605%**.
 
 ![After-funnel Actual vs Predicted](../results/plots/ml/33_actual_vs_predicted_after_funnel.png)
 
@@ -97,7 +97,7 @@ Pre-campaign model không dùng Impressions, Clicks, Leads, Conversions hoặc K
 
 ## 10. Interpretation
 
-Pre-campaign model phù hợp để ước lượng Revenue ở giai đoạn lập kế hoạch vì chỉ dùng thông tin biết trước. After-funnel model thường có nhiều tín hiệu hơn vì đã biết funnel metrics, nên cần diễn giải là dự đoán late-stage.
+Pre-campaign model chỉ dùng thông tin biết trước, với R2 = **-0.1229**. R2 gần 0 hoặc âm nghĩa là các thuộc tính này không dự đoán được Revenue, không nên dùng model để lập ngân sách. Muốn cải thiện cần dữ liệu biết trước khác, ví dụ ngân sách dự kiến. After-funnel model thường có nhiều tín hiệu hơn vì đã biết funnel metrics, nên cần diễn giải là dự đoán late-stage.
 
 ## 11. Limitations
 

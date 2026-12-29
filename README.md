@@ -64,10 +64,11 @@ venv/bin/python src/build_business_analysis.py
 
 - Total Revenue
 - Average ROI
-- Total Acquisition Cost
+- Total Cost (Acquisition_Cost × Conversions)
 - Average CTR
 - Average CVR
-- Average CPA
+- Average CPA (trung bình `Acquisition_Cost`, là chi phí trên một conversion)
+- Aggregate CPA (Total Cost / tổng Conversions)
 - Total Campaigns
 - Revenue per Click
 
@@ -110,7 +111,7 @@ Pre-campaign model dùng feature gốc:
 
 ```text
 Brand, Campaign_Type, Target_Audience, Duration,
-Channel_Used, Acquisition_Cost, Language,
+Channel_Used, Language,
 Customer_Segment, Month, Quarter
 ```
 
@@ -120,7 +121,6 @@ Feature engineering bổ sung không leakage:
 Channel_Count
 Is_Multi_Channel
 Duration_Group
-Cost_Level
 Month_Sin
 Month_Cos
 Brand_Campaign_Type
@@ -132,7 +132,7 @@ After-funnel model dùng toàn bộ feature pre-campaign và thêm:
 
 ```text
 Impressions, Clicks, Leads, Conversions,
-CTR, Lead_Rate, Conversion_Rate, Cost_per_Conversion
+CTR, Lead_Rate, Conversion_Rate, Acquisition_Cost, Total_Cost
 ```
 
 Các cột luôn bị loại để tránh leakage:

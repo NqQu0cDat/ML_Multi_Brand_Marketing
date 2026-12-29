@@ -27,6 +27,11 @@ DUONG_DAN_NOTEBOOK = Path("notebooks/02_business_analysis.ipynb")
 DUONG_DAN_BAO_CAO = Path("reports/marketing_campaign_analysis_report.md")
 
 
+def tinh_cpa_theo_tong(chi_phi: float, so_don: float) -> float:
+    """CPA theo tổng = tổng chi phí / tổng conversion (NaN nếu không có conversion)."""
+    return float(chi_phi / so_don) if so_don else float("nan")
+
+
 def doi_thanh_ban_ghi(bang_du_lieu: pd.DataFrame) -> list[dict[str, Any]]:
     """Đổi DataFrame thành danh sách bản ghi có kiểu dữ liệu JSON hợp lệ."""
     return json.loads(bang_du_lieu.to_json(orient="records"))
@@ -90,14 +95,19 @@ def tao_cac_bang_phan_tich(du_lieu: pd.DataFrame) -> dict[str, pd.DataFrame]:
             .agg(
                 Total_Revenue=("Revenue", "sum"),
                 Average_ROI=("ROI", "mean"),
-                Total_Acquisition_Cost=("Acquisition_Cost", "sum"),
+                Total_Cost=("Total_Cost", "sum"),
                 Average_CTR=("CTR", "mean"),
                 Average_CVR=("Conversion_Rate", "mean"),
-                Average_CPA=("Cost_per_Conversion", "mean"),
+                Average_CPA=("Acquisition_Cost", "mean"),
                 Revenue_per_Click=("Revenue_per_Click", "mean"),
                 Total_Campaigns=("Campaign_ID", "count"),
+                Total_Conversions=("Conversions", "sum"),
             )
             .sort_values("Total_Revenue", ascending=False)
+        )
+        bang = cac_bang[ten]
+        bang["Aggregate_CPA"] = bang["Total_Cost"].div(
+            bang["Total_Conversions"].where(bang["Total_Conversions"] != 0)
         )
 
     cac_bang["month"] = (
@@ -105,7 +115,7 @@ def tao_cac_bang_phan_tich(du_lieu: pd.DataFrame) -> dict[str, pd.DataFrame]:
         .agg(
             Total_Revenue=("Revenue", "sum"),
             Average_ROI=("ROI", "mean"),
-            Total_Acquisition_Cost=("Acquisition_Cost", "sum"),
+            Total_Cost=("Total_Cost", "sum"),
             Total_Campaigns=("Campaign_ID", "count"),
         )
         .sort_values("YearMonth")
@@ -121,18 +131,18 @@ def tao_bieu_do_bo_sung(
     cac_bieu_do: dict[str, str] = {}
 
     cac_bieu_do["19_acquisition_cost_by_brand"] = ve_bar_ngang(
-        cac_bang["brand"].sort_values("Total_Acquisition_Cost", ascending=False),
+        cac_bang["brand"].sort_values("Total_Cost", ascending=False),
         "Brand",
-        "Total_Acquisition_Cost",
-        "Acquisition Cost by Brand",
+        "Total_Cost",
+        "Total Cost by Brand",
         "19_acquisition_cost_by_brand.png",
         "#dc2626",
     )
     cac_bieu_do["20_average_cpa_by_brand"] = ve_bar_ngang(
-        cac_bang["brand"].sort_values("Average_CPA", ascending=True),
+        cac_bang["brand"].sort_values("Aggregate_CPA", ascending=True),
         "Brand",
-        "Average_CPA",
-        "Average CPA by Brand",
+        "Aggregate_CPA",
+        "Aggregate CPA by Brand",
         "20_average_cpa_by_brand.png",
         "#f97316",
     )
@@ -202,8 +212,8 @@ def tao_bieu_do_bo_sung(
     )
     cac_bieu_do["28_acquisition_cost_trend_by_month"] = ve_duong_thang(
         cac_bang["month"],
-        "Total_Acquisition_Cost",
-        "Acquisition Cost Trend by Month",
+        "Total_Cost",
+        "Total Cost Trend by Month",
         "28_acquisition_cost_trend_by_month.png",
     )
 
@@ -220,10 +230,10 @@ def tao_bieu_do_bo_sung(
         "29_heatmap_brand_channel_revenue.png"
     )
     cac_bieu_do["30_cpa_by_channel_used"] = ve_bar_ngang(
-        cac_bang["channel"].sort_values("Average_CPA", ascending=True),
+        cac_bang["channel"].sort_values("Aggregate_CPA", ascending=True),
         "Channel_Used",
-        "Average_CPA",
-        "Average CPA by Channel Used",
+        "Aggregate_CPA",
+        "Aggregate CPA by Channel Used",
         "30_cpa_by_channel_used.png",
         "#f97316",
     )
@@ -239,11 +249,22 @@ def tao_tong_hop(
     kpi = {
         "total_revenue": int(du_lieu["Revenue"].sum()),
         "average_roi": float(du_lieu["ROI"].mean()),
-        "total_acquisition_cost": float(du_lieu["Acquisition_Cost"].sum()),
+        "total_cost": float(du_lieu["Total_Cost"].sum()),
         "average_ctr": float(du_lieu["CTR"].mean()),
         "average_cvr": float(du_lieu["Conversion_Rate"].mean()),
-        "average_cpa": float(du_lieu["Cost_per_Conversion"].mean()),
+        "average_cpa": float(du_lieu["Acquisition_Cost"].mean()),
         "total_campaigns": int(len(du_lieu)),
+        "loss_campaign_share": float((du_lieu["ROI"] < 0).mean()),
+        "loss_cost_share": float(
+            du_lieu.loc[du_lieu["ROI"] < 0, "Total_Cost"].sum() / du_lieu["Total_Cost"].sum()
+        ),
+        "loss_revenue_share": float(
+            du_lieu.loc[du_lieu["ROI"] < 0, "Revenue"].sum() / du_lieu["Revenue"].sum()
+        ),
+        "total_conversions": int(du_lieu["Conversions"].sum()),
+        "aggregate_cpa": tinh_cpa_theo_tong(
+            du_lieu["Total_Cost"].sum(), du_lieu["Conversions"].sum()
+        ),
         "revenue_per_click": float(du_lieu["Revenue_per_Click"].mean()),
     }
     duong_dan_cu = {}
@@ -293,18 +314,23 @@ def tao_bao_cao_markdown(tong_hop: dict[str, Any]) -> None:
 
     brand_revenue_top = max(brand, key=lambda dong: dong["Total_Revenue"])
     brand_roi_top = max(brand, key=lambda dong: dong["Average_ROI"])
-    brand_cpa_top = min(brand, key=lambda dong: dong["Average_CPA"])
     channel_revenue_top = max(channel, key=lambda dong: dong["Total_Revenue"])
     channel_roi_top = max(channel, key=lambda dong: dong["Average_ROI"])
-    channel_cpa_top = min(channel, key=lambda dong: dong["Average_CPA"])
     campaign_revenue_top = max(campaign, key=lambda dong: dong["Total_Revenue"])
     campaign_roi_top = max(campaign, key=lambda dong: dong["Average_ROI"])
-    campaign_cpa_top = min(campaign, key=lambda dong: dong["Average_CPA"])
     segment_revenue_top = max(segment, key=lambda dong: dong["Total_Revenue"])
     segment_roi_top = max(segment, key=lambda dong: dong["Average_ROI"])
     segment_cvr_top = max(segment, key=lambda dong: dong["Average_CVR"])
     thang_revenue_top = max(thang, key=lambda dong: dong["Total_Revenue"])
     thang_roi_top = max(thang, key=lambda dong: dong["Average_ROI"])
+
+    brand_cpa_tong_top = min(brand, key=lambda dong: dong["Aggregate_CPA"])
+    channel_cpa_tong_top = min(channel, key=lambda dong: dong["Aggregate_CPA"])
+    campaign_cpa_tong_top = min(campaign, key=lambda dong: dong["Aggregate_CPA"])
+
+    ty_le_lo = kpi["loss_campaign_share"]
+    ty_trong_chi_phi_lo = kpi["loss_cost_share"]
+    ty_trong_revenue_lo = kpi["loss_revenue_share"]
 
     noi_dung = f"""# Multi-Brand Marketing Campaign Performance Analysis
 
@@ -326,18 +352,26 @@ Phân tích hiệu quả chiến dịch marketing của Nykaa, Purplle và Tira 
 |---|---:|
 | Total Revenue | {dinh_dang_tien(kpi['total_revenue'])} |
 | Average ROI | {kpi['average_roi']:.3f} |
-| Total Acquisition Cost | {dinh_dang_tien(kpi['total_acquisition_cost'])} |
+| Total Cost | {dinh_dang_tien(kpi['total_cost'])} |
 | Average CTR | {kpi['average_ctr']:.2%} |
 | Average CVR | {kpi['average_cvr']:.2%} |
 | Average CPA | {kpi['average_cpa']:.3f} |
+| Aggregate CPA | {kpi['aggregate_cpa']:.3f} |
+| Total Conversions | {kpi['total_conversions']:,} |
 | Total Campaigns | {kpi['total_campaigns']:,} |
 | Revenue per Click | {kpi['revenue_per_click']:.3f} |
+
+**Hai cách tính CPA** (coi một conversion là một đơn):
+
+- `Acquisition_Cost` là chi phí trên một conversion; Total Cost = Acquisition_Cost × Conversions (khớp với cột ROI).
+- **Average CPA**: trung bình CPA của từng campaign, mỗi campaign có trọng số như nhau.
+- **Aggregate CPA**: Total Cost / tổng Conversions, cho biết chi phí thực tế trên mỗi conversion của cả nhóm. Dùng chỉ số này khi so sánh ngân sách.
 
 ## 4. Brand Performance Analysis
 
 - **{brand_revenue_top['Brand']}** có tổng Revenue cao nhất: **{dinh_dang_tien(brand_revenue_top['Total_Revenue'])}**.
 - **{brand_roi_top['Brand']}** có Average ROI cao nhất: **{brand_roi_top['Average_ROI']:.3f}**.
-- **{brand_cpa_top['Brand']}** có Average CPA thấp nhất: **{brand_cpa_top['Average_CPA']:.3f}**.
+- **{brand_cpa_tong_top['Brand']}** có Aggregate CPA thấp nhất: **{brand_cpa_tong_top['Aggregate_CPA']:.3f}**.
 - Khoảng cách hiệu suất giữa ba brand tương đối nhỏ; Nykaa dẫn đầu nhưng chưa vượt trội tuyệt đối.
 
 ![Revenue by Brand](../results/plots/eda/03_revenue_by_brand.png)
@@ -348,7 +382,7 @@ Phân tích hiệu quả chiến dịch marketing của Nykaa, Purplle và Tira 
 
 - **{channel_revenue_top['Channel_Used']}** tạo tổng Revenue cao nhất: **{dinh_dang_tien(channel_revenue_top['Total_Revenue'])}**.
 - **{channel_roi_top['Channel_Used']}** có Average ROI cao nhất: **{channel_roi_top['Average_ROI']:.3f}**.
-- **{channel_cpa_top['Channel_Used']}** có Average CPA thấp nhất: **{channel_cpa_top['Average_CPA']:.3f}**.
+- **{channel_cpa_tong_top['Channel_Used']}** có Aggregate CPA thấp nhất: **{channel_cpa_tong_top['Aggregate_CPA']:.3f}**.
 - Nên đánh giá đồng thời ROI, CPA và quy mô campaign; channel có ROI cao nhưng volume thấp chưa chắc phù hợp để scale ngay.
 
 ![Revenue by Channel](../results/plots/eda/05_revenue_by_channel_used.png)
@@ -359,8 +393,8 @@ Phân tích hiệu quả chiến dịch marketing của Nykaa, Purplle và Tira 
 
 - **{campaign_revenue_top['Campaign_Type']}** tạo Revenue cao nhất: **{dinh_dang_tien(campaign_revenue_top['Total_Revenue'])}**.
 - **{campaign_roi_top['Campaign_Type']}** có Average ROI cao nhất: **{campaign_roi_top['Average_ROI']:.3f}**.
-- **{campaign_cpa_top['Campaign_Type']}** có Average CPA thấp nhất: **{campaign_cpa_top['Average_CPA']:.3f}**.
-- Paid Ads đang có tổ hợp Revenue, ROI và CPA tốt, phù hợp để thử nghiệm tăng ngân sách có kiểm soát.
+- **{campaign_cpa_tong_top['Campaign_Type']}** có Aggregate CPA thấp nhất: **{campaign_cpa_tong_top['Aggregate_CPA']:.3f}**.
+- Chênh lệch giữa các campaign type nhỏ; chưa đủ cơ sở để chuyển ngân sách lớn chỉ dựa trên loại campaign.
 
 ![Revenue by Campaign Type](../results/plots/eda/07_revenue_by_campaign_type.png)
 
@@ -390,11 +424,11 @@ Phân tích hiệu quả chiến dịch marketing của Nykaa, Purplle và Tira 
 ## 9. Key Insights
 
 1. Nykaa dẫn đầu cả Total Revenue và Average ROI, nhưng mức chênh lệch so với Purplle và Tira khá nhỏ.
-2. Email tạo Revenue tổng cao nhất, trong khi tổ hợp channel có thể đạt ROI hoặc CPA tốt hơn ở quy mô campaign thấp hơn.
-3. Paid Ads là campaign type đáng chú ý nhất nhờ Revenue và ROI cao, đồng thời CPA thấp nhất.
+2. Email tạo Revenue tổng cao nhất, trong khi tổ hợp channel có thể đạt ROI hoặc Aggregate CPA tốt hơn ở quy mô campaign thấp hơn.
+3. **{ty_le_lo:.1%}** campaign có ROI âm; nhóm này dùng **{ty_trong_chi_phi_lo:.1%}** tổng chi phí nhưng chỉ mang về **{ty_trong_revenue_lo:.1%}** Revenue.
 4. College Students tạo Revenue cao nhất; Working Women có ROI tốt; Youth có CVR tốt nhất.
 5. Revenue theo tháng tương đối ổn định. Dữ liệu tháng 06/2025 là dữ liệu tháng chưa hoàn chỉnh.
-6. Acquisition Cost cao không tự động đảm bảo Revenue cao; cần tối ưu theo ROI và CPA thay vì chỉ tăng ngân sách.
+6. Campaign có CPA cao thường có ROI thấp; cần đặt ngưỡng CPA thay vì chỉ tăng ngân sách.
 
 ## 10. Business Recommendations
 
@@ -402,7 +436,7 @@ Phân tích hiệu quả chiến dịch marketing của Nykaa, Purplle và Tira 
 2. Duy trì Email để bảo vệ quy mô Revenue; đồng thời thử nghiệm các channel combination có ROI cao và CPA thấp.
 3. Ưu tiên College Students cho mục tiêu Revenue, Working Women cho mục tiêu ROI và Youth cho mục tiêu conversion.
 4. Thiết lập dashboard theo tháng cho Revenue, ROI, CPA, CTR và CVR; không đánh giá tháng chưa hoàn chỉnh như tháng đầy đủ.
-5. Rà soát các campaign có Acquisition Cost cao nhưng Revenue thấp để điều chỉnh targeting, creative hoặc ngân sách.
+5. Rà soát các campaign có CPA cao và ROI âm để điều chỉnh targeting, creative hoặc dừng sớm.
 
 ## Caveats
 
@@ -443,7 +477,7 @@ def tao_notebook(tong_hop: dict[str, Any]) -> None:
         {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": ["du_lieu.dtypes\n"]},
         {"cell_type": "markdown", "metadata": {}, "source": ["## 7. Summary statistics\n"]},
         {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": ["du_lieu.describe().T\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 8. KPI overview\n", f"- Total Revenue: **{dinh_dang_tien(kpi['total_revenue'])}**\n", f"- Average ROI: **{kpi['average_roi']:.3f}**\n", f"- Average CTR: **{kpi['average_ctr']:.2%}**\n", f"- Average CVR: **{kpi['average_cvr']:.2%}**\n", f"- Average CPA: **{kpi['average_cpa']:.3f}**\n"]},
+        {"cell_type": "markdown", "metadata": {}, "source": ["## 8. KPI overview\n", f"- Total Revenue: **{dinh_dang_tien(kpi['total_revenue'])}**\n", f"- Average ROI: **{kpi['average_roi']:.3f}**\n", f"- Average CTR: **{kpi['average_ctr']:.2%}**\n", f"- Average CVR: **{kpi['average_cvr']:.2%}**\n", f"- Average CPA: **{kpi['average_cpa']:.3f}**\n", f"- Aggregate CPA: **{kpi['aggregate_cpa']:.3f}**\n"]},
     ]
     for tieu_de, cac_tep in cac_phan:
         cac_cell.append({"cell_type": "markdown", "metadata": {}, "source": [f"## {tieu_de}\n"]})

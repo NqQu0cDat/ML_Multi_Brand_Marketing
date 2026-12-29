@@ -36,7 +36,6 @@ FEATURE_PRE_CAMPAIGN_CO_BAN = [
     "Target_Audience",
     "Duration",
     "Channel_Used",
-    "Acquisition_Cost",
     "Language",
     "Customer_Segment",
     "Month",
@@ -47,7 +46,6 @@ FEATURE_PRE_CAMPAIGN_TAO_THEM = [
     "Channel_Count",
     "Is_Multi_Channel",
     "Duration_Group",
-    "Cost_Level",
     "Month_Sin",
     "Month_Cos",
     "Brand_Campaign_Type",
@@ -65,7 +63,8 @@ FEATURE_AFTER_FUNNEL = FEATURE_PRE_CAMPAIGN + [
     "CTR",
     "Lead_Rate",
     "Conversion_Rate",
-    "Cost_per_Conversion",
+    "Acquisition_Cost",
+    "Total_Cost",
 ]
 
 CAC_COT_CAM = [
@@ -83,7 +82,9 @@ CAC_FEATURE_FUNNEL = [
     "CTR",
     "Lead_Rate",
     "Conversion_Rate",
-    "Cost_per_Conversion",
+    # CPA và tổng chi phí chỉ biết sau khi campaign có conversion
+    "Acquisition_Cost",
+    "Total_Cost",
 ]
 
 SCENARIO_CONFIG = {
@@ -103,7 +104,7 @@ SCENARIO_CONFIG = {
 
 ALIAS_COT = {
     "Conversion_Rate": ["CVR"],
-    "Cost_per_Conversion": ["CPA"],
+    "Acquisition_Cost": ["CPA"],
 }
 
 
@@ -171,8 +172,6 @@ def tao_feature_revenue_prediction(du_lieu: pd.DataFrame) -> pd.DataFrame:
 
     if "Duration" in du_lieu.columns:
         tao_nhom_theo_phan_vi(du_lieu, "Duration", "Duration_Group")
-    if "Acquisition_Cost" in du_lieu.columns:
-        tao_nhom_theo_phan_vi(du_lieu, "Acquisition_Cost", "Cost_Level")
 
     for cot_moi, cot_trai, cot_phai in [
         ("Brand_Campaign_Type", "Brand", "Campaign_Type"),
@@ -188,8 +187,8 @@ def tao_feature_revenue_prediction(du_lieu: pd.DataFrame) -> pd.DataFrame:
 
     if "Conversion_Rate" not in du_lieu.columns and {"Conversions", "Leads"}.issubset(du_lieu.columns):
         du_lieu["Conversion_Rate"] = chia_an_toan(du_lieu["Conversions"], du_lieu["Leads"])
-    if "Cost_per_Conversion" not in du_lieu.columns and {"Acquisition_Cost", "Conversions"}.issubset(du_lieu.columns):
-        du_lieu["Cost_per_Conversion"] = chia_an_toan(du_lieu["Acquisition_Cost"], du_lieu["Conversions"])
+    if "Total_Cost" not in du_lieu.columns and {"Acquisition_Cost", "Conversions"}.issubset(du_lieu.columns):
+        du_lieu["Total_Cost"] = du_lieu["Acquisition_Cost"] * du_lieu["Conversions"]
 
     return du_lieu
 

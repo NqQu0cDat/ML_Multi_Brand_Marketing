@@ -7,14 +7,13 @@
   },
   "scenarios": {
     "pre_campaign": {
-      "best_model": "random_forest",
+      "best_model": "ridge",
       "features": [
         "Brand",
         "Campaign_Type",
         "Target_Audience",
         "Duration",
         "Channel_Used",
-        "Acquisition_Cost",
         "Language",
         "Customer_Segment",
         "Month",
@@ -22,7 +21,6 @@
         "Channel_Count",
         "Is_Multi_Channel",
         "Duration_Group",
-        "Cost_Level",
         "Month_Sin",
         "Month_Cos",
         "Brand_Campaign_Type",
@@ -37,14 +35,12 @@
         "Language",
         "Customer_Segment",
         "Duration_Group",
-        "Cost_Level",
         "Brand_Campaign_Type",
         "Brand_Customer_Segment",
         "Channel_Campaign_Type"
       ],
       "numeric_features": [
         "Duration",
-        "Acquisition_Cost",
         "Month",
         "Quarter",
         "Channel_Count",
@@ -54,10 +50,10 @@
       ],
       "late_stage_prediction": false,
       "test_metrics": {
-        "mae": 218570.98262979576,
-        "rmse": 345649.07946151047,
-        "r2": 0.4742421772523271,
-        "mape": 54.145181202242924
+        "mae": 325163.22816834826,
+        "rmse": 505142.3526843743,
+        "r2": -0.12290366500189953,
+        "mape": 117.58740117772015
       }
     },
     "after_funnel": {
@@ -68,7 +64,6 @@
         "Target_Audience",
         "Duration",
         "Channel_Used",
-        "Acquisition_Cost",
         "Language",
         "Customer_Segment",
         "Month",
@@ -76,7 +71,6 @@
         "Channel_Count",
         "Is_Multi_Channel",
         "Duration_Group",
-        "Cost_Level",
         "Month_Sin",
         "Month_Cos",
         "Brand_Campaign_Type",
@@ -89,7 +83,8 @@
         "CTR",
         "Lead_Rate",
         "Conversion_Rate",
-        "Cost_per_Conversion"
+        "Acquisition_Cost",
+        "Total_Cost"
       ],
       "categorical_features": [
         "Brand",
@@ -99,14 +94,12 @@
         "Language",
         "Customer_Segment",
         "Duration_Group",
-        "Cost_Level",
         "Brand_Campaign_Type",
         "Brand_Customer_Segment",
         "Channel_Campaign_Type"
       ],
       "numeric_features": [
         "Duration",
-        "Acquisition_Cost",
         "Month",
         "Quarter",
         "Channel_Count",
@@ -120,14 +113,15 @@
         "CTR",
         "Lead_Rate",
         "Conversion_Rate",
-        "Cost_per_Conversion"
+        "Acquisition_Cost",
+        "Total_Cost"
       ],
       "late_stage_prediction": true,
       "test_metrics": {
-        "mae": 155274.99960468244,
-        "rmse": 234101.9471089784,
-        "r2": 0.7588290545883858,
-        "mape": 35.55168374154379
+        "mae": 155138.5014217886,
+        "rmse": 233819.75597288006,
+        "r2": 0.7594101286521425,
+        "mape": 35.56053858338003
       }
     }
   }

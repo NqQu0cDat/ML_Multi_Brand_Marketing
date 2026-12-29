@@ -40,10 +40,11 @@ DUONG_DAN_SUMMARY_ML = (
 CAC_KPI = {
     "Tổng doanh thu": ("Revenue", "sum", "money"),
     "ROI trung bình": ("ROI", "mean", "decimal"),
-    "Tổng chi phí thu hút khách hàng": ("Acquisition_Cost", "sum", "money"),
+    "Tổng chi phí": ("Total_Cost", "sum", "money"),
     "CTR trung bình": ("CTR", "mean", "percent"),
     "CVR trung bình": ("Conversion_Rate", "mean", "percent"),
-    "CPA trung bình": ("Cost_per_Conversion", "mean", "decimal"),
+    "CPA trung bình": ("Acquisition_Cost", "mean", "decimal"),
+    "CPA theo tổng": ("Total_Cost", "cpa_tong", "decimal"),
     "Tổng số chiến dịch": ("Campaign_ID", "count", "integer"),
     "Doanh thu mỗi lượt nhấp": ("Revenue_per_Click", "mean", "decimal"),
 }
@@ -78,7 +79,6 @@ def tai_du_lieu(duong_dan: str) -> pd.DataFrame:
     cac_phep_chia = {
         "CTR": ("Clicks", "Impressions"),
         "Conversion_Rate": ("Conversions", "Leads"),
-        "Cost_per_Conversion": ("Acquisition_Cost", "Conversions"),
         "Revenue_per_Click": ("Revenue", "Clicks"),
     }
     for cot_moi, (tu_so, mau_so) in cac_phep_chia.items():
@@ -88,8 +88,8 @@ def tai_du_lieu(duong_dan: str) -> pd.DataFrame:
             ).fillna(0)
     if "Conversion_Rate" not in du_lieu.columns and "CVR" in du_lieu.columns:
         du_lieu["Conversion_Rate"] = du_lieu["CVR"]
-    if "Cost_per_Conversion" not in du_lieu.columns and "CPA" in du_lieu.columns:
-        du_lieu["Cost_per_Conversion"] = du_lieu["CPA"]
+    if "Total_Cost" not in du_lieu.columns and {"Acquisition_Cost", "Conversions"}.issubset(du_lieu.columns):
+        du_lieu["Total_Cost"] = du_lieu["Acquisition_Cost"] * du_lieu["Conversions"]
     return tao_feature_revenue_prediction(du_lieu)
 
 
@@ -142,23 +142,35 @@ def dinh_dang_tien(gia_tri: float) -> str:
     return f"{gia_tri:,.0f}"
 
 
+def tinh_cpa_theo_tong(du_lieu: pd.DataFrame) -> float:
+    """CPA theo tổng = tổng chi phí / tổng conversion."""
+    so_don = du_lieu["Conversions"].sum()
+    return float(du_lieu["Total_Cost"].sum() / so_don) if so_don else np.nan
+
+
 def tinh_kpi(du_lieu: pd.DataFrame) -> dict[str, str]:
     """Tính các KPI chính trên dữ liệu sau filter."""
     ket_qua = {}
     for ten_kpi, (cot, phep_tinh, kieu) in CAC_KPI.items():
-        if cot not in du_lieu.columns:
+        cac_cot_can = {cot, "Conversions"} if phep_tinh == "cpa_tong" else {cot}
+        if not cac_cot_can.issubset(du_lieu.columns):
             ket_qua[ten_kpi] = "N/A"
             continue
-        gia_tri = getattr(du_lieu[cot], phep_tinh)()
+        if phep_tinh == "cpa_tong":
+            gia_tri = tinh_cpa_theo_tong(du_lieu)
+        else:
+            gia_tri = getattr(du_lieu[cot], phep_tinh)()
         ket_qua[ten_kpi] = dinh_dang_so(float(gia_tri), kieu)
     return ket_qua
 
 
 def hien_thi_kpi(du_lieu: pd.DataFrame) -> None:
-    """Hiển thị tám KPI trong hai hàng."""
+    """Hiển thị các KPI, mỗi hàng ba chỉ số."""
     cac_gia_tri = tinh_kpi(du_lieu)
-    for nhom_ten in [list(cac_gia_tri)[:4], list(cac_gia_tri)[4:]]:
-        cac_cot = st.columns(4)
+    cac_ten = list(cac_gia_tri)
+    for vi_tri in range(0, len(cac_ten), 3):
+        nhom_ten = cac_ten[vi_tri : vi_tri + 3]
+        cac_cot = st.columns(3)
         for cot, ten_kpi in zip(cac_cot, nhom_ten):
             cot.metric(ten_kpi, cac_gia_tri[ten_kpi])
 
@@ -192,10 +204,10 @@ def tao_bang_tong_hop(du_lieu: pd.DataFrame, cot_nhom: str) -> pd.DataFrame:
     cac_phep_tinh = {
         "Tổng doanh thu": ("Revenue", "sum"),
         "ROI trung bình": ("ROI", "mean"),
-        "Tổng chi phí thu hút": ("Acquisition_Cost", "sum"),
+        "Tổng chi phí": ("Total_Cost", "sum"),
         "CTR trung bình": ("CTR", "mean"),
         "CVR trung bình": ("Conversion_Rate", "mean"),
-        "CPA trung bình": ("Cost_per_Conversion", "mean"),
+        "CPA trung bình": ("Acquisition_Cost", "mean"),
         "Số chiến dịch": ("Campaign_ID", "count"),
     }
     cac_phep_hop_le = {
@@ -203,10 +215,14 @@ def tao_bang_tong_hop(du_lieu: pd.DataFrame, cot_nhom: str) -> pd.DataFrame:
     }
     if not cac_phep_hop_le:
         return pd.DataFrame()
-    return (
-        du_lieu.groupby(cot_nhom, as_index=False)
-        .agg(**cac_phep_hop_le)
-        .sort_values("Tổng doanh thu" if "Tổng doanh thu" in cac_phep_hop_le else cot_nhom, ascending=False)
+    bang = du_lieu.groupby(cot_nhom, as_index=False).agg(**cac_phep_hop_le)
+    if {"Total_Cost", "Conversions"}.issubset(du_lieu.columns):
+        tong = du_lieu.groupby(cot_nhom)[["Total_Cost", "Conversions"]].sum()
+        cpa_tong = tong["Total_Cost"].div(tong["Conversions"].where(tong["Conversions"] != 0))
+        bang["CPA theo tổng"] = bang[cot_nhom].map(cpa_tong)
+    return bang.sort_values(
+        "Tổng doanh thu" if "Tổng doanh thu" in cac_phep_hop_le else cot_nhom,
+        ascending=False,
     )
 
 
@@ -268,12 +284,22 @@ def hien_thi_tab_nhom(
             ),
             width="stretch",
         )
+    if "CPA theo tổng" in bang.columns:
+        st.plotly_chart(
+            px.bar(
+                bang.sort_values("CPA theo tổng"),
+                x=cot_nhom,
+                y="CPA theo tổng",
+                title=f"CPA theo tổng (tổng chi phí / tổng conversion) theo {tieu_de}",
+            ),
+            width="stretch",
+        )
 
 
 def hien_thi_xu_huong(du_lieu: pd.DataFrame) -> None:
     """Hiển thị xu hướng Revenue, ROI, chi phí và campaign theo tháng."""
     st.subheader("Xu hướng theo tháng")
-    cac_cot_can_co = ["Date", "Revenue", "ROI", "Acquisition_Cost", "Campaign_ID"]
+    cac_cot_can_co = ["Date", "Revenue", "ROI", "Total_Cost", "Campaign_ID"]
     cac_cot_thieu = kiem_tra_cot(du_lieu, cac_cot_can_co)
     if cac_cot_thieu:
         st.warning(f"Không đủ cột để phân tích xu hướng: {', '.join(cac_cot_thieu)}")
@@ -289,7 +315,7 @@ def hien_thi_xu_huong(du_lieu: pd.DataFrame) -> None:
         .agg(
             Tong_doanh_thu=("Revenue", "sum"),
             ROI_trung_binh=("ROI", "mean"),
-            Tong_chi_phi_thu_hut=("Acquisition_Cost", "sum"),
+            Tong_chi_phi=("Total_Cost", "sum"),
             So_chien_dich=("Campaign_ID", "count"),
         )
         .sort_values("Thang")
@@ -311,7 +337,7 @@ def hien_thi_xu_huong(du_lieu: pd.DataFrame) -> None:
         px.line(
             bang,
             x="Thang",
-            y="Tong_chi_phi_thu_hut",
+            y="Tong_chi_phi",
             markers=True,
             title="Xu hướng chi phí thu hút khách hàng",
         ),

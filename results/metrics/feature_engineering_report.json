@@ -7,7 +7,7 @@
     "Lead_Rate",
     "Conversion_Rate",
     "Revenue_per_Conversion",
-    "Cost_per_Conversion",
+    "Total_Cost",
     "Revenue_per_Click",
     "Year",
     "Month",
@@ -37,7 +37,7 @@
     "Lead_Rate": 0,
     "Conversion_Rate": 0,
     "Revenue_per_Conversion": 0,
-    "Cost_per_Conversion": 0,
+    "Total_Cost": 0,
     "Revenue_per_Click": 0,
     "Year": 0,
     "Month": 0,
@@ -73,10 +73,10 @@
       "mean": 499.54251342513425,
       "max": 800.0
     },
-    "Cost_per_Conversion": {
-      "min": 0.0013296488946684005,
-      "mean": 2.0761873905857717,
-      "max": 870.73
+    "Total_Cost": {
+      "min": 49997.189999999995,
+      "mean": 174770.99442672427,
+      "max": 299999.69999999995
     },
     "Revenue_per_Click": {
       "min": 12.790909090909091,

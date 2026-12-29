@@ -67,7 +67,7 @@ CTR
 Lead_Rate
 Conversion_Rate
 Revenue_per_Conversion
-Cost_per_Conversion
+Total_Cost
 Revenue_per_Click
 Year
 Month
@@ -148,5 +148,6 @@ Nhiệm vụ:
 - Target là `Revenue`, train bằng `log1p(Revenue)` và predict ngược bằng `expm1()`.
 - Không dùng `ROI`, `Revenue_per_Conversion`, `Revenue_per_Click` hoặc feature được tính trực tiếp từ Revenue.
 - Pre-campaign model không dùng funnel metrics.
+- `Acquisition_Cost` là chi phí trên một conversion, chỉ biết sau campaign: không dùng cho pre-campaign.
 - After-funnel model phải được ghi rõ là late-stage prediction.
 - Streamlit chỉ load model đã train, không train trong app.
