@@ -144,10 +144,9 @@ reports/revenue_prediction_report.md
 ```
 
 Nhiệm vụ:
-- Train 2 scenario model: pre-campaign và after-funnel.
-- Target là `Revenue`, train bằng `log1p(Revenue)` và predict ngược bằng `expm1()`.
-- Không dùng `ROI`, `Revenue_per_Conversion`, `Revenue_per_Click` hoặc feature được tính trực tiếp từ Revenue.
-- Pre-campaign model không dùng funnel metrics.
-- `Acquisition_Cost` là chi phí trên một conversion, chỉ biết sau campaign: không dùng cho pre-campaign.
-- After-funnel model phải được ghi rõ là late-stage prediction.
+- Chỉ train model pre-campaign làm mốc `Expected_Revenue`.
+- Chia train/test/backtest 5:3:2 theo thời gian; chọn thuật toán trên test.
+- Target là `Revenue`; model train trên log phải tự đổi ngược và trả thẳng Revenue.
+- Không dùng `ROI`, funnel metrics, `Acquisition_Cost`, `Total_Cost` hoặc feature tính từ Revenue.
+- Tính `Revenue_Lift_Pct` bằng dự đoán Out-of-Fold; nêu giới hạn khi R2 thấp.
 - Streamlit chỉ load model đã train, không train trong app.

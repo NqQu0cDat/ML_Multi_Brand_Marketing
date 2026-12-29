@@ -1,128 +1,56 @@
 {
-  "target_transform": "log1p",
-  "prediction_inverse_transform": "expm1",
-  "model_files": {
-    "pre_campaign": "pre_campaign_model.joblib",
-    "after_funnel": "after_funnel_model.joblib"
+  "model_file": "pre_campaign_model.joblib",
+  "best_model": "dummy_mean",
+  "features": [
+    "Brand",
+    "Campaign_Type",
+    "Target_Audience",
+    "Duration",
+    "Channel_Used",
+    "Language",
+    "Customer_Segment",
+    "Month",
+    "Quarter",
+    "Channel_Count",
+    "Is_Multi_Channel",
+    "Duration_Group",
+    "Month_Sin",
+    "Month_Cos",
+    "Brand_Campaign_Type",
+    "Brand_Customer_Segment",
+    "Channel_Campaign_Type"
+  ],
+  "categorical_features": [
+    "Brand",
+    "Campaign_Type",
+    "Target_Audience",
+    "Channel_Used",
+    "Language",
+    "Customer_Segment",
+    "Duration_Group",
+    "Brand_Campaign_Type",
+    "Brand_Customer_Segment",
+    "Channel_Campaign_Type"
+  ],
+  "numeric_features": [
+    "Duration",
+    "Month",
+    "Quarter",
+    "Channel_Count",
+    "Is_Multi_Channel",
+    "Month_Sin",
+    "Month_Cos"
+  ],
+  "test_metrics": {
+    "mae": 354793.4174735251,
+    "rmse": 489224.31064440665,
+    "r2": -1.4807511741210533e-06,
+    "mape": 181.1505208441884
   },
-  "scenarios": {
-    "pre_campaign": {
-      "best_model": "ridge",
-      "features": [
-        "Brand",
-        "Campaign_Type",
-        "Target_Audience",
-        "Duration",
-        "Channel_Used",
-        "Language",
-        "Customer_Segment",
-        "Month",
-        "Quarter",
-        "Channel_Count",
-        "Is_Multi_Channel",
-        "Duration_Group",
-        "Month_Sin",
-        "Month_Cos",
-        "Brand_Campaign_Type",
-        "Brand_Customer_Segment",
-        "Channel_Campaign_Type"
-      ],
-      "categorical_features": [
-        "Brand",
-        "Campaign_Type",
-        "Target_Audience",
-        "Channel_Used",
-        "Language",
-        "Customer_Segment",
-        "Duration_Group",
-        "Brand_Campaign_Type",
-        "Brand_Customer_Segment",
-        "Channel_Campaign_Type"
-      ],
-      "numeric_features": [
-        "Duration",
-        "Month",
-        "Quarter",
-        "Channel_Count",
-        "Is_Multi_Channel",
-        "Month_Sin",
-        "Month_Cos"
-      ],
-      "late_stage_prediction": false,
-      "test_metrics": {
-        "mae": 325163.22816834826,
-        "rmse": 505142.3526843743,
-        "r2": -0.12290366500189953,
-        "mape": 117.58740117772015
-      }
-    },
-    "after_funnel": {
-      "best_model": "random_forest",
-      "features": [
-        "Brand",
-        "Campaign_Type",
-        "Target_Audience",
-        "Duration",
-        "Channel_Used",
-        "Language",
-        "Customer_Segment",
-        "Month",
-        "Quarter",
-        "Channel_Count",
-        "Is_Multi_Channel",
-        "Duration_Group",
-        "Month_Sin",
-        "Month_Cos",
-        "Brand_Campaign_Type",
-        "Brand_Customer_Segment",
-        "Channel_Campaign_Type",
-        "Impressions",
-        "Clicks",
-        "Leads",
-        "Conversions",
-        "CTR",
-        "Lead_Rate",
-        "Conversion_Rate",
-        "Acquisition_Cost",
-        "Total_Cost"
-      ],
-      "categorical_features": [
-        "Brand",
-        "Campaign_Type",
-        "Target_Audience",
-        "Channel_Used",
-        "Language",
-        "Customer_Segment",
-        "Duration_Group",
-        "Brand_Campaign_Type",
-        "Brand_Customer_Segment",
-        "Channel_Campaign_Type"
-      ],
-      "numeric_features": [
-        "Duration",
-        "Month",
-        "Quarter",
-        "Channel_Count",
-        "Is_Multi_Channel",
-        "Month_Sin",
-        "Month_Cos",
-        "Impressions",
-        "Clicks",
-        "Leads",
-        "Conversions",
-        "CTR",
-        "Lead_Rate",
-        "Conversion_Rate",
-        "Acquisition_Cost",
-        "Total_Cost"
-      ],
-      "late_stage_prediction": true,
-      "test_metrics": {
-        "mae": 155138.5014217886,
-        "rmse": 233819.75597288006,
-        "r2": 0.7594101286521425,
-        "mape": 35.56053858338003
-      }
-    }
+  "backtest_metrics": {
+    "mae": 349958.6223933802,
+    "rmse": 476759.37212017033,
+    "r2": -0.0002611757326251851,
+    "mape": 183.65500802401405
   }
 }

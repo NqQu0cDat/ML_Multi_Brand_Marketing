@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -12,13 +11,14 @@ import joblib
 import numpy as np
 import pandas as pd
 from pandas.api.types import is_numeric_dtype
-from sklearn.compose import ColumnTransformer
+from sklearn.base import clone
+from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
 from sklearn.dummy import DummyRegressor
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import Ridge
+from sklearn.linear_model import GammaRegressor, Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import KFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
@@ -30,7 +30,7 @@ except ImportError:  # pragma: no cover - phụ thuộc môi trường cài đ�
 RANDOM_STATE = 42
 TARGET = "Revenue"
 
-FEATURE_PRE_CAMPAIGN_CO_BAN = [
+FEATURE_PRE_CAMPAIGN = [
     "Brand",
     "Campaign_Type",
     "Target_Audience",
@@ -40,9 +40,6 @@ FEATURE_PRE_CAMPAIGN_CO_BAN = [
     "Customer_Segment",
     "Month",
     "Quarter",
-]
-
-FEATURE_PRE_CAMPAIGN_TAO_THEM = [
     "Channel_Count",
     "Is_Multi_Channel",
     "Duration_Group",
@@ -53,28 +50,12 @@ FEATURE_PRE_CAMPAIGN_TAO_THEM = [
     "Channel_Campaign_Type",
 ]
 
-FEATURE_PRE_CAMPAIGN = FEATURE_PRE_CAMPAIGN_CO_BAN + FEATURE_PRE_CAMPAIGN_TAO_THEM
-
-FEATURE_AFTER_FUNNEL = FEATURE_PRE_CAMPAIGN + [
-    "Impressions",
-    "Clicks",
-    "Leads",
-    "Conversions",
-    "CTR",
-    "Lead_Rate",
-    "Conversion_Rate",
-    "Acquisition_Cost",
-    "Total_Cost",
-]
-
+# Chỉ biết sau khi campaign chạy, không được làm feature
 CAC_COT_CAM = [
     "Revenue",
     "ROI",
     "Revenue_per_Conversion",
     "Revenue_per_Click",
-]
-
-CAC_FEATURE_FUNNEL = [
     "Impressions",
     "Clicks",
     "Leads",
@@ -82,49 +63,14 @@ CAC_FEATURE_FUNNEL = [
     "CTR",
     "Lead_Rate",
     "Conversion_Rate",
-    # CPA và tổng chi phí chỉ biết sau khi campaign có conversion
     "Acquisition_Cost",
     "Total_Cost",
+    "Engagement_Score",
 ]
 
-SCENARIO_CONFIG = {
-    "pre_campaign": {
-        "ten_hien_thi": "Pre-campaign",
-        "mo_ta": "Dự đoán Revenue trước khi campaign chạy.",
-        "features": FEATURE_PRE_CAMPAIGN,
-        "late_stage": False,
-    },
-    "after_funnel": {
-        "ten_hien_thi": "After-funnel",
-        "mo_ta": "Late-stage prediction khi đã có funnel metrics.",
-        "features": FEATURE_AFTER_FUNNEL,
-        "late_stage": True,
-    },
-}
-
-ALIAS_COT = {
-    "Conversion_Rate": ["CVR"],
-    "Acquisition_Cost": ["CPA"],
-}
-
-
-@dataclass
-class KetQuaScenario:
-    """Kết quả train/evaluate cho một scenario."""
-
-    scenario: str
-    best_model_name: str
-    best_pipeline: Pipeline
-    metrics: dict[str, dict[str, float]]
-    y_test: np.ndarray
-    y_pred_best: np.ndarray
-    x_test: pd.DataFrame
-    split_info: dict[str, Any]
-    feature_columns: list[str]
-    categorical_features: list[str]
-    numeric_features: list[str]
-    feature_importance: list[dict[str, float | str]]
-
+# Tỷ lệ train / test / backtest, chia theo thời gian
+TI_LE_CHIA = (0.5, 0.3, 0.2)
+CAC_COT_NHOM = ["Brand", "Channel_Used", "Campaign_Type"]
 
 
 def chia_an_toan(tu_so: pd.Series, mau_so: pd.Series) -> pd.Series:
@@ -203,14 +149,6 @@ def tai_du_lieu_revenue(duong_dan_csv: str | Path) -> pd.DataFrame:
     if "Date" in du_lieu.columns:
         du_lieu["Date"] = pd.to_datetime(du_lieu["Date"], errors="coerce")
 
-    for cot_chuan, cac_alias in ALIAS_COT.items():
-        if cot_chuan in du_lieu.columns:
-            continue
-        for cot_alias in cac_alias:
-            if cot_alias in du_lieu.columns:
-                du_lieu[cot_chuan] = du_lieu[cot_alias]
-                break
-
     return tao_feature_revenue_prediction(du_lieu)
 
 
@@ -223,26 +161,13 @@ def kiem_tra_cot_bat_buoc(du_lieu: pd.DataFrame, feature_columns: list[str]) -> 
         )
 
 
-def kiem_tra_data_leakage(scenario: str, feature_columns: list[str]) -> None:
-    """Chặn feature leakage trước khi train model."""
-    feature_set = set(feature_columns)
-    cac_cot_cam_trong_feature = sorted(feature_set.intersection(CAC_COT_CAM))
-    cac_cot_revenue_phat_sinh = sorted(
-        cot for cot in feature_columns if "revenue" in cot.lower()
+def kiem_tra_data_leakage(feature_columns: list[str]) -> None:
+    """Chặn feature chỉ biết sau campaign hoặc tính từ Revenue."""
+    cac_cot_loi = sorted(
+        cot for cot in feature_columns if cot in CAC_COT_CAM or "revenue" in cot.lower()
     )
-    if cac_cot_cam_trong_feature or cac_cot_revenue_phat_sinh:
-        cac_cot_loi = sorted(set(cac_cot_cam_trong_feature + cac_cot_revenue_phat_sinh))
-        raise ValueError(
-            "Phát hiện data leakage từ Revenue: " + ", ".join(cac_cot_loi)
-        )
-
-    if scenario == "pre_campaign":
-        cac_feature_funnel = sorted(feature_set.intersection(CAC_FEATURE_FUNNEL))
-        if cac_feature_funnel:
-            raise ValueError(
-                "Pre-campaign không được dùng funnel metrics: "
-                + ", ".join(cac_feature_funnel)
-            )
+    if cac_cot_loi:
+        raise ValueError("Phát hiện data leakage: " + ", ".join(cac_cot_loi))
 
 
 def tach_feature_theo_kieu(
@@ -293,87 +218,96 @@ def tao_preprocessor(
 
 
 def tao_model_candidates(random_state: int = RANDOM_STATE) -> dict[str, Any]:
-    """Tạo danh sách model cần so sánh; XGBoost là optional."""
+    """Các thuật toán so sánh; mọi model đều trả thẳng Revenue."""
     models: dict[str, Any] = {
-        "dummy": DummyRegressor(strategy="mean"),
-        "ridge": Ridge(alpha=1.0, random_state=random_state),
+        "dummy_mean": DummyRegressor(strategy="mean"),
+        "ridge_log": TransformedTargetRegressor(
+            regressor=Ridge(alpha=1.0), func=np.log1p, inverse_func=np.expm1
+        ),
+        "gamma_glm": GammaRegressor(alpha=0.01, max_iter=1000),
         "random_forest": RandomForestRegressor(
             n_estimators=80,
-            max_depth=16,
-            min_samples_leaf=3,
+            max_depth=8,
+            min_samples_leaf=50,
             n_jobs=-1,
+            random_state=random_state,
+        ),
+        "hist_gb_gamma": HistGradientBoostingRegressor(
+            loss="gamma",
+            max_depth=4,
+            learning_rate=0.05,
+            max_iter=200,
             random_state=random_state,
         ),
     }
     if XGBRegressor is not None:
-        models["xgboost"] = XGBRegressor(
-            objective="reg:squarederror",
-            n_estimators=180,
-            max_depth=5,
-            learning_rate=0.08,
-            subsample=0.9,
-            colsample_bytree=0.9,
+        models["xgboost_gamma"] = XGBRegressor(
+            objective="reg:gamma",
+            n_estimators=150,
+            max_depth=4,
+            learning_rate=0.05,
             random_state=random_state,
             n_jobs=-1,
         )
     return models
 
 
-def tach_train_test(
-    du_lieu: pd.DataFrame,
-    feature_columns: list[str],
-    test_size: float = 0.2,
-    random_state: int = RANDOM_STATE,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series, dict[str, Any]]:
-    """Tách train/test theo thời gian nếu có Date, nếu không fallback random split."""
-    du_lieu_hop_le = du_lieu.dropna(subset=[TARGET]).copy()
-    du_lieu_hop_le = du_lieu_hop_le[du_lieu_hop_le[TARGET] >= 0].copy()
-
-    if "Date" in du_lieu_hop_le.columns and not du_lieu_hop_le["Date"].isna().all():
-        du_lieu_hop_le = du_lieu_hop_le.dropna(subset=["Date"]).sort_values("Date").reset_index(drop=True)
-        vi_tri_cat = max(1, min(len(du_lieu_hop_le) - 1, int(len(du_lieu_hop_le) * (1 - test_size))))
-        ngay_cat = du_lieu_hop_le.iloc[vi_tri_cat]["Date"]
-        train = du_lieu_hop_le[du_lieu_hop_le["Date"] < ngay_cat].copy()
-        test = du_lieu_hop_le[du_lieu_hop_le["Date"] >= ngay_cat].copy()
-        if train.empty or test.empty:
-            raise ValueError("Không thể tạo temporal split có train/test khác ngày.")
-        train_date_max = train["Date"].max()
-        test_date_min = test["Date"].min()
-        split_info = {
-            "strategy": "temporal_strict_date_boundary",
-            "requested_test_size": test_size,
-            "actual_test_size": float(len(test) / len(du_lieu_hop_le)),
-            "cutoff_date": str(ngay_cat.date()),
-            "train_rows": int(len(train)),
-            "test_rows": int(len(test)),
-            "train_date_min": str(train["Date"].min().date()),
-            "train_date_max": str(train_date_max.date()),
-            "test_date_min": str(test_date_min.date()),
-            "test_date_max": str(test["Date"].max().date()),
-            "temporal_boundary_valid": bool(train_date_max < test_date_min),
-        }
-    else:
-        train, test = train_test_split(
-            du_lieu_hop_le,
-            test_size=test_size,
-            random_state=random_state,
-        )
-        split_info = {
-            "strategy": "random_fallback",
-            "fallback_reason": "Dataset không có cột Date hợp lệ để temporal split.",
-            "test_size": test_size,
-            "random_state": random_state,
-            "train_rows": int(len(train)),
-            "test_rows": int(len(test)),
-        }
-
-    return (
-        train[feature_columns].copy(),
-        test[feature_columns].copy(),
-        train[TARGET].copy(),
-        test[TARGET].copy(),
-        split_info,
+def tao_pipeline(du_lieu: pd.DataFrame, ten_model: str) -> Pipeline:
+    """Ghép tiền xử lý với một thuật toán."""
+    categorical_features, numeric_features = tach_feature_theo_kieu(du_lieu, FEATURE_PRE_CAMPAIGN)
+    return Pipeline(
+        steps=[
+            (
+                "preprocessor",
+                tao_preprocessor(
+                    categorical_features,
+                    numeric_features,
+                    scale_numeric=ten_model in {"ridge_log", "gamma_glm"},
+                ),
+            ),
+            ("model", tao_model_candidates()[ten_model]),
+        ]
     )
+
+
+def tach_theo_thoi_gian(du_lieu: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Chia train/test/backtest theo TI_LE_CHIA; một ngày chỉ nằm trong một tập."""
+    du_lieu = du_lieu.dropna(subset=[TARGET, "Date"]).sort_values("Date")
+    moc_1 = du_lieu["Date"].iloc[int(len(du_lieu) * TI_LE_CHIA[0])]
+    moc_2 = du_lieu["Date"].iloc[int(len(du_lieu) * (TI_LE_CHIA[0] + TI_LE_CHIA[1]))]
+    cac_tap = {
+        "train": du_lieu[du_lieu["Date"] < moc_1],
+        "test": du_lieu[(du_lieu["Date"] >= moc_1) & (du_lieu["Date"] < moc_2)],
+        "backtest": du_lieu[du_lieu["Date"] >= moc_2],
+    }
+    if any(tap.empty for tap in cac_tap.values()):
+        raise ValueError("Không đủ số ngày để chia train/test/backtest.")
+    return cac_tap
+
+
+def du_doan_ky_vong_oof(
+    du_lieu: pd.DataFrame, ten_model: str, so_fold: int = 5
+) -> tuple[np.ndarray, np.ndarray]:
+    """Expected Revenue Out-of-Fold: theo model và theo trung bình nhóm.
+
+    Mỗi dòng được dự đoán bởi dữ liệu không chứa chính nó.
+    """
+    ky_vong_model = np.zeros(len(du_lieu))
+    ky_vong_nhom = np.zeros(len(du_lieu))
+    pipeline = tao_pipeline(du_lieu, ten_model)
+    chia_fold = KFold(n_splits=so_fold, shuffle=True, random_state=RANDOM_STATE)
+    for chi_so_train, chi_so_test in chia_fold.split(du_lieu):
+        train, test = du_lieu.iloc[chi_so_train], du_lieu.iloc[chi_so_test]
+        model = clone(pipeline).fit(train[FEATURE_PRE_CAMPAIGN], train[TARGET])
+        ky_vong_model[chi_so_test] = du_doan_revenue(model, test[FEATURE_PRE_CAMPAIGN])
+        trung_binh = train.groupby(CAC_COT_NHOM)[TARGET].mean().rename("ky_vong")
+        ky_vong_nhom[chi_so_test] = (
+            test[CAC_COT_NHOM]
+            .join(trung_binh, on=CAC_COT_NHOM)["ky_vong"]
+            .fillna(train[TARGET].mean())
+            .to_numpy()
+        )
+    return ky_vong_model, ky_vong_nhom
 
 
 def tinh_mape_an_toan(y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -400,108 +334,8 @@ def tinh_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
 
 
 def du_doan_revenue(model: Pipeline, du_lieu_feature: pd.DataFrame) -> np.ndarray:
-    """Dự đoán Revenue và đổi ngược từ log1p về thang gốc."""
-    y_log = model.predict(du_lieu_feature)
-    return np.maximum(np.expm1(y_log), 0)
-
-
-def lay_ten_feature_sau_encode(model: Pipeline) -> list[str]:
-    """Lấy tên feature sau ColumnTransformer nếu sklearn hỗ trợ."""
-    preprocessor = model.named_steps.get("preprocessor")
-    if preprocessor is None:
-        return []
-    try:
-        return list(preprocessor.get_feature_names_out())
-    except Exception:
-        return []
-
-
-def lay_feature_importance(model: Pipeline, top_n: int = 25) -> list[dict[str, float | str]]:
-    """Lấy feature importance hoặc coefficient nếu model hỗ trợ."""
-    regressor = model.named_steps.get("model")
-    feature_names = lay_ten_feature_sau_encode(model)
-    if not feature_names or regressor is None:
-        return []
-
-    if hasattr(regressor, "feature_importances_"):
-        values = np.asarray(regressor.feature_importances_, dtype=float)
-    elif hasattr(regressor, "coef_"):
-        values = np.abs(np.asarray(regressor.coef_, dtype=float)).ravel()
-    else:
-        return []
-
-    if len(values) != len(feature_names):
-        return []
-    thu_tu = np.argsort(values)[::-1][:top_n]
-    return [
-        {"feature": str(feature_names[i]), "importance": float(values[i])}
-        for i in thu_tu
-    ]
-
-
-def train_scenario(
-    du_lieu: pd.DataFrame,
-    scenario: str,
-    random_state: int = RANDOM_STATE,
-) -> KetQuaScenario:
-    """Train toàn bộ model cho một scenario và chọn model tốt nhất theo RMSE."""
-    cau_hinh = SCENARIO_CONFIG[scenario]
-    feature_columns = list(cau_hinh["features"])
-    kiem_tra_data_leakage(scenario, feature_columns)
-    kiem_tra_cot_bat_buoc(du_lieu, feature_columns)
-    categorical_features, numeric_features = tach_feature_theo_kieu(du_lieu, feature_columns)
-    x_train, x_test, y_train, y_test, split_info = tach_train_test(
-        du_lieu,
-        feature_columns,
-        random_state=random_state,
-    )
-    y_train_log = np.log1p(y_train.to_numpy(dtype=float))
-    y_test_goc = y_test.to_numpy(dtype=float)
-
-    ket_qua_metrics: dict[str, dict[str, float]] = {}
-    du_doan_theo_model: dict[str, np.ndarray] = {}
-    pipeline_theo_model: dict[str, Pipeline] = {}
-
-    for ten_model, model in tao_model_candidates(random_state).items():
-        scale_numeric = ten_model == "ridge"
-        pipeline = Pipeline(
-            steps=[
-                (
-                    "preprocessor",
-                    tao_preprocessor(
-                        categorical_features,
-                        numeric_features,
-                        scale_numeric=scale_numeric,
-                    ),
-                ),
-                ("model", model),
-            ]
-        )
-        pipeline.fit(x_train, y_train_log)
-        y_pred = du_doan_revenue(pipeline, x_test)
-        ket_qua_metrics[ten_model] = tinh_metrics(y_test_goc, y_pred)
-        du_doan_theo_model[ten_model] = y_pred
-        pipeline_theo_model[ten_model] = pipeline
-
-    best_model_name = min(
-        ket_qua_metrics,
-        key=lambda ten: ket_qua_metrics[ten]["rmse"],
-    )
-    best_pipeline = pipeline_theo_model[best_model_name]
-    return KetQuaScenario(
-        scenario=scenario,
-        best_model_name=best_model_name,
-        best_pipeline=best_pipeline,
-        metrics=ket_qua_metrics,
-        y_test=y_test_goc,
-        y_pred_best=du_doan_theo_model[best_model_name],
-        x_test=x_test,
-        split_info=split_info,
-        feature_columns=feature_columns,
-        categorical_features=categorical_features,
-        numeric_features=numeric_features,
-        feature_importance=lay_feature_importance(best_pipeline),
-    )
+    """Dự đoán Revenue (không âm)."""
+    return np.maximum(model.predict(du_lieu_feature), 0)
 
 
 def luu_model(model: Pipeline, duong_dan: str | Path) -> None:
@@ -509,11 +343,6 @@ def luu_model(model: Pipeline, duong_dan: str | Path) -> None:
     duong_dan = Path(duong_dan)
     duong_dan.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, duong_dan)
-
-
-def tai_model(duong_dan: str | Path) -> Pipeline:
-    """Tải model revenue prediction."""
-    return joblib.load(duong_dan)
 
 
 def ghi_json(du_lieu: dict[str, Any], duong_dan: str | Path) -> None:

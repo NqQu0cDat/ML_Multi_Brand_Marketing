@@ -1,418 +1,407 @@
 {
-  "project_name": "Revenue Prediction for Marketing Campaigns",
-  "target": "Revenue",
+  "project_name": "Expected Revenue và Revenue Lift",
   "rows": 166665,
-  "columns": 36,
-  "leakage_prevention": {
-    "excluded_columns": [
-      "Revenue",
-      "ROI",
-      "Revenue_per_Conversion",
-      "Revenue_per_Click"
-    ],
-    "note": "Không dùng ROI hoặc bất kỳ feature nào được tính trực tiếp từ Revenue."
+  "split": {
+    "train": {
+      "rows": 83288,
+      "date_min": "2024-07-01",
+      "date_max": "2024-12-20"
+    },
+    "test": {
+      "rows": 49806,
+      "date_min": "2024-12-21",
+      "date_max": "2025-04-03"
+    },
+    "backtest": {
+      "rows": 33571,
+      "date_min": "2025-04-04",
+      "date_max": "2025-06-24"
+    }
   },
-  "xgboost_available": false,
+  "features": [
+    "Brand",
+    "Campaign_Type",
+    "Target_Audience",
+    "Duration",
+    "Channel_Used",
+    "Language",
+    "Customer_Segment",
+    "Month",
+    "Quarter",
+    "Channel_Count",
+    "Is_Multi_Channel",
+    "Duration_Group",
+    "Month_Sin",
+    "Month_Cos",
+    "Brand_Campaign_Type",
+    "Brand_Customer_Segment",
+    "Channel_Campaign_Type"
+  ],
+  "best_model": "dummy_mean",
+  "metrics": {
+    "dummy_mean": {
+      "test": {
+        "mae": 354793.4174735251,
+        "rmse": 489224.31064440665,
+        "r2": -1.4807511741210533e-06,
+        "mape": 181.1505208441884
+      },
+      "backtest": {
+        "mae": 349958.6223933802,
+        "rmse": 476759.37212017033,
+        "r2": -0.0002611757326251851,
+        "mape": 183.65500802401405
+      }
+    },
+    "ridge_log": {
+      "test": {
+        "mae": 333873.3309770455,
+        "rmse": 526393.3728658325,
+        "r2": -0.15772499357503644,
+        "mape": 110.44182464164652
+      },
+      "backtest": {
+        "mae": 325314.3986350684,
+        "rmse": 506314.5919635963,
+        "r2": -0.1281213589853467,
+        "mape": 116.38734129901142
+      }
+    },
+    "gamma_glm": {
+      "test": {
+        "mae": 355242.34297132137,
+        "rmse": 489478.4569383496,
+        "r2": -0.0010407287110452135,
+        "mape": 181.506614275472
+      },
+      "backtest": {
+        "mae": 353259.7574560405,
+        "rmse": 477200.04464202165,
+        "r2": -0.002111129199203754,
+        "mape": 187.86433053784094
+      }
+    },
+    "random_forest": {
+      "test": {
+        "mae": 355119.7839495531,
+        "rmse": 489397.49827960227,
+        "r2": -0.0007096162322854926,
+        "mape": 181.43377360199455
+      },
+      "backtest": {
+        "mae": 350477.81787907967,
+        "rmse": 476878.52856544615,
+        "r2": -0.0007612286620044539,
+        "mape": 184.22625743784658
+      }
+    },
+    "hist_gb_gamma": {
+      "test": {
+        "mae": 354796.1426214863,
+        "rmse": 489258.1949149939,
+        "r2": -0.00014000818514969815,
+        "mape": 181.10361175822837
+      },
+      "backtest": {
+        "mae": 349958.3324000431,
+        "rmse": 476763.3277220394,
+        "r2": -0.00027777383901383956,
+        "mape": 183.6328123378093
+      }
+    },
+    "xgboost_gamma": {
+      "test": {
+        "mae": 355132.54951712646,
+        "rmse": 489742.2829060311,
+        "r2": -0.0021201294875388133,
+        "mape": 181.16406582317384
+      },
+      "backtest": {
+        "mae": 350238.21393371513,
+        "rmse": 476997.7963541084,
+        "r2": -0.0012618739937597656,
+        "mape": 183.79010728439823
+      }
+    }
+  },
+  "backtest_by_month": [
+    {
+      "month": "2025-04",
+      "campaigns": 13161,
+      "actual": 6645211557,
+      "expected": 6781606484.151957,
+      "lift_pct": -2.0112480349707695
+    },
+    {
+      "month": "2025-05",
+      "campaigns": 14948,
+      "actual": 7620354088,
+      "expected": 7702412713.707428,
+      "lift_pct": -1.0653626176301167
+    },
+    {
+      "month": "2025-06",
+      "campaigns": 5462,
+      "actual": 2774288952,
+      "expected": 2814462017.8130827,
+      "lift_pct": -1.4273799240786422
+    }
+  ],
+  "lift_stats": {
+    "median": -30.087680259903273,
+    "mean": 0.00021120306160058363,
+    "share_above": 0.3569255692556926,
+    "oof_r2_model": -4.221520712999194e-06,
+    "oof_r2_group": -0.005026716620986749
+  },
+  "top_outperformers": [
+    {
+      "Campaign_ID": "NY-CMP-13007",
+      "Date": "2025-02-14",
+      "Brand": "Nykaa",
+      "Channel_Used": "Email, Facebook, YouTube",
+      "Campaign_Type": "Paid Ads",
+      "Revenue": 4579910,
+      "Expected_Revenue": 513992.2403924039,
+      "Revenue_Lift_Pct": 791.04652562527,
+      "Expected_Revenue_Group": 442440.27819548873,
+      "Revenue_Lift_Pct_Group": 935.1476178162068
+    },
+    {
+      "Campaign_ID": "TI-CMP-42309",
+      "Date": "2025-01-11",
+      "Brand": "Tira",
+      "Channel_Used": "YouTube",
+      "Campaign_Type": "Paid Ads",
+      "Revenue": 4517478,
+      "Expected_Revenue": 513992.2403924039,
+      "Revenue_Lift_Pct": 778.9000387537294,
+      "Expected_Revenue_Group": 480291.41437632137,
+      "Revenue_Lift_Pct_Group": 840.5702173265237
+    },
+    {
+      "Campaign_ID": "NY-CMP-44157",
+      "Date": "2025-05-14",
+      "Brand": "Nykaa",
+      "Channel_Used": "YouTube",
+      "Campaign_Type": "SEO",
+      "Revenue": 4412709,
+      "Expected_Revenue": 514202.00693756936,
+      "Revenue_Lift_Pct": 758.166428847828,
+      "Expected_Revenue_Group": 502302.99198396795,
+      "Revenue_Lift_Pct_Group": 778.4954639770175
+    },
+    {
+      "Campaign_ID": "PU-CMP-22268",
+      "Date": "2024-10-07",
+      "Brand": "Purplle",
+      "Channel_Used": "WhatsApp, YouTube",
+      "Campaign_Type": "Paid Ads",
+      "Revenue": 4345920,
+      "Expected_Revenue": 513437.40464404644,
+      "Revenue_Lift_Pct": 746.436188850113,
+      "Expected_Revenue_Group": 488865.1475409836,
+      "Revenue_Lift_Pct_Group": 788.981352395481
+    },
+    {
+      "Campaign_ID": "NY-CMP-38379",
+      "Date": "2024-10-04",
+      "Brand": "Nykaa",
+      "Channel_Used": "Instagram",
+      "Campaign_Type": "Influencer",
+      "Revenue": 4326120,
+      "Expected_Revenue": 513992.2403924039,
+      "Revenue_Lift_Pct": 741.6702938350302,
+      "Expected_Revenue_Group": 528264.0204460967,
+      "Revenue_Lift_Pct_Group": 718.9314116730445
+    },
+    {
+      "Campaign_ID": "TI-CMP-33733",
+      "Date": "2025-01-29",
+      "Brand": "Tira",
+      "Channel_Used": "Facebook, WhatsApp",
+      "Campaign_Type": "SEO",
+      "Revenue": 4277700,
+      "Expected_Revenue": 513604.97908229084,
+      "Revenue_Lift_Pct": 732.8774397092864,
+      "Expected_Revenue_Group": 546454.7910447761,
+      "Revenue_Lift_Pct_Group": 682.8094967968701
+    },
+    {
+      "Campaign_ID": "NY-CMP-6741",
+      "Date": "2024-07-25",
+      "Brand": "Nykaa",
+      "Channel_Used": "WhatsApp",
+      "Campaign_Type": "Paid Ads",
+      "Revenue": 4264178,
+      "Expected_Revenue": 513437.40464404644,
+      "Revenue_Lift_Pct": 730.5156502877405,
+      "Expected_Revenue_Group": 520395.2976445396,
+      "Revenue_Lift_Pct_Group": 719.4113242953788
+    },
+    {
+      "Campaign_ID": "TI-CMP-52788",
+      "Date": "2025-01-01",
+      "Brand": "Tira",
+      "Channel_Used": "Email, Facebook",
+      "Campaign_Type": "Influencer",
+      "Revenue": 4231273,
+      "Expected_Revenue": 514296.446404464,
+      "Revenue_Lift_Pct": 722.7303590335041,
+      "Expected_Revenue_Group": 539295.9509803922,
+      "Revenue_Lift_Pct_Group": 684.5920208204644
+    },
+    {
+      "Campaign_ID": "TI-CMP-27796",
+      "Date": "2025-05-28",
+      "Brand": "Tira",
+      "Channel_Used": "Google, YouTube",
+      "Campaign_Type": "Email",
+      "Revenue": 4207876,
+      "Expected_Revenue": 514202.00693756936,
+      "Revenue_Lift_Pct": 718.3313062235654,
+      "Expected_Revenue_Group": 447075.0,
+      "Revenue_Lift_Pct_Group": 841.2013644243135
+    },
+    {
+      "Campaign_ID": "PU-CMP-36294",
+      "Date": "2025-01-28",
+      "Brand": "Purplle",
+      "Channel_Used": "Instagram",
+      "Campaign_Type": "Influencer",
+      "Revenue": 4195620,
+      "Expected_Revenue": 514296.446404464,
+      "Revenue_Lift_Pct": 715.7979759207574,
+      "Expected_Revenue_Group": 537317.592750533,
+      "Revenue_Lift_Pct_Group": 680.8454546449127
+    }
+  ],
+  "top_underperformers": [
+    {
+      "Campaign_ID": "TI-CMP-29039",
+      "Date": "2024-11-15",
+      "Brand": "Tira",
+      "Channel_Used": "Email",
+      "Campaign_Type": "Email",
+      "Revenue": 3895,
+      "Expected_Revenue": 514202.00693756936,
+      "Revenue_Lift_Pct": -99.2425155974794,
+      "Expected_Revenue_Group": 539063.1412429379,
+      "Revenue_Lift_Pct_Group": -99.27745013487304
+    },
+    {
+      "Campaign_ID": "PU-CMP-17910",
+      "Date": "2025-04-01",
+      "Brand": "Purplle",
+      "Channel_Used": "Email, WhatsApp, YouTube",
+      "Campaign_Type": "SEO",
+      "Revenue": 6061,
+      "Expected_Revenue": 513604.97908229084,
+      "Revenue_Lift_Pct": -98.81991019424504,
+      "Expected_Revenue_Group": 565081.674074074,
+      "Revenue_Lift_Pct_Group": -98.9274116861193
+    },
+    {
+      "Campaign_ID": "TI-CMP-20738",
+      "Date": "2025-02-08",
+      "Brand": "Tira",
+      "Channel_Used": "Email, Instagram, WhatsApp",
+      "Campaign_Type": "Influencer",
+      "Revenue": 6072,
+      "Expected_Revenue": 513437.40464404644,
+      "Revenue_Lift_Pct": -98.81738261663861,
+      "Expected_Revenue_Group": 546922.7006369426,
+      "Revenue_Lift_Pct_Group": -98.88978826570398
+    },
+    {
+      "Campaign_ID": "NY-CMP-24406",
+      "Date": "2024-11-20",
+      "Brand": "Nykaa",
+      "Channel_Used": "Facebook, YouTube",
+      "Campaign_Type": "Paid Ads",
+      "Revenue": 6183,
+      "Expected_Revenue": 513992.2403924039,
+      "Revenue_Lift_Pct": -98.79706355191674,
+      "Expected_Revenue_Group": 503371.91441441444,
+      "Revenue_Lift_Pct_Group": -98.771683555847
+    },
+    {
+      "Campaign_ID": "TI-CMP-22313",
+      "Date": "2024-11-05",
+      "Brand": "Tira",
+      "Channel_Used": "Instagram",
+      "Campaign_Type": "Paid Ads",
+      "Revenue": 6240,
+      "Expected_Revenue": 513992.2403924039,
+      "Revenue_Lift_Pct": -98.78597389033808,
+      "Expected_Revenue_Group": 540596.9230769231,
+      "Revenue_Lift_Pct_Group": -98.84572040024133
+    },
+    {
+      "Campaign_ID": "PU-CMP-15953",
+      "Date": "2025-03-31",
+      "Brand": "Purplle",
+      "Channel_Used": "Email, Facebook, YouTube",
+      "Campaign_Type": "Email",
+      "Revenue": 6902,
+      "Expected_Revenue": 514296.446404464,
+      "Revenue_Lift_Pct": -98.65797244988701,
+      "Expected_Revenue_Group": 511017.3909774436,
+      "Revenue_Lift_Pct_Group": -98.64936103509153
+    },
+    {
+      "Campaign_ID": "TI-CMP-56201",
+      "Date": "2024-08-17",
+      "Brand": "Tira",
+      "Channel_Used": "Facebook, WhatsApp, YouTube",
+      "Campaign_Type": "Email",
+      "Revenue": 6987,
+      "Expected_Revenue": 514202.00693756936,
+      "Revenue_Lift_Pct": -98.64119550181991,
+      "Expected_Revenue_Group": 546716.05625,
+      "Revenue_Lift_Pct_Group": -98.72200570659571
+    },
+    {
+      "Campaign_ID": "PU-CMP-34715",
+      "Date": "2024-12-11",
+      "Brand": "Purplle",
+      "Channel_Used": "Google",
+      "Campaign_Type": "Paid Ads",
+      "Revenue": 7106,
+      "Expected_Revenue": 513437.40464404644,
+      "Revenue_Lift_Pct": -98.61599487381983,
+      "Expected_Revenue_Group": 539143.5450980392,
+      "Revenue_Lift_Pct_Group": -98.68198366379258
+    },
+    {
+      "Campaign_ID": "TI-CMP-15259",
+      "Date": "2024-09-17",
+      "Brand": "Tira",
+      "Channel_Used": "Facebook, WhatsApp, YouTube",
+      "Campaign_Type": "Social Media",
+      "Revenue": 7245,
+      "Expected_Revenue": 513437.40464404644,
+      "Revenue_Lift_Pct": -98.58892244030744,
+      "Expected_Revenue_Group": 558523.1940298508,
+      "Revenue_Lift_Pct_Group": -98.70282916135928
+    },
+    {
+      "Campaign_ID": "PU-CMP-24764",
+      "Date": "2025-04-16",
+      "Brand": "Purplle",
+      "Channel_Used": "Google",
+      "Campaign_Type": "Influencer",
+      "Revenue": 7350,
+      "Expected_Revenue": 513992.2403924039,
+      "Revenue_Lift_Pct": -98.570017322754,
+      "Expected_Revenue_Group": 498755.18052738335,
+      "Revenue_Lift_Pct_Group": -98.52633109650549
+    }
+  ],
   "plots": {
     "31_actual_vs_predicted_pre_campaign": "results/plots/ml/31_actual_vs_predicted_pre_campaign.png",
     "32_residual_distribution_pre_campaign": "results/plots/ml/32_residual_distribution_pre_campaign.png",
-    "33_actual_vs_predicted_after_funnel": "results/plots/ml/33_actual_vs_predicted_after_funnel.png",
-    "34_residual_distribution_after_funnel": "results/plots/ml/34_residual_distribution_after_funnel.png",
     "35_model_comparison_rmse": "results/plots/ml/35_model_comparison_rmse.png",
-    "36_feature_importance_best_model": "results/plots/ml/36_feature_importance_best_model.png"
-  },
-  "scenarios": {
-    "pre_campaign": {
-      "display_name": "Pre-campaign",
-      "description": "Dự đoán Revenue trước khi campaign chạy.",
-      "late_stage_prediction": false,
-      "features": [
-        "Brand",
-        "Campaign_Type",
-        "Target_Audience",
-        "Duration",
-        "Channel_Used",
-        "Language",
-        "Customer_Segment",
-        "Month",
-        "Quarter",
-        "Channel_Count",
-        "Is_Multi_Channel",
-        "Duration_Group",
-        "Month_Sin",
-        "Month_Cos",
-        "Brand_Campaign_Type",
-        "Brand_Customer_Segment",
-        "Channel_Campaign_Type"
-      ],
-      "categorical_features": [
-        "Brand",
-        "Campaign_Type",
-        "Target_Audience",
-        "Channel_Used",
-        "Language",
-        "Customer_Segment",
-        "Duration_Group",
-        "Brand_Campaign_Type",
-        "Brand_Customer_Segment",
-        "Channel_Campaign_Type"
-      ],
-      "numeric_features": [
-        "Duration",
-        "Month",
-        "Quarter",
-        "Channel_Count",
-        "Is_Multi_Channel",
-        "Month_Sin",
-        "Month_Cos"
-      ],
-      "split_info": {
-        "strategy": "temporal_strict_date_boundary",
-        "requested_test_size": 0.2,
-        "actual_test_size": 0.20142801428014281,
-        "cutoff_date": "2025-04-04",
-        "train_rows": 133094,
-        "test_rows": 33571,
-        "train_date_min": "2024-07-01",
-        "train_date_max": "2025-04-03",
-        "test_date_min": "2025-04-04",
-        "test_date_max": "2025-06-24",
-        "temporal_boundary_valid": true
-      },
-      "metrics": {
-        "dummy": {
-          "mae": 324976.0216930588,
-          "rmse": 505861.06433953706,
-          "r2": -0.12610125108643833,
-          "mape": 116.55086689185154
-        },
-        "ridge": {
-          "mae": 325163.22816834826,
-          "rmse": 505142.3526843743,
-          "r2": -0.12290366500189953,
-          "mape": 117.58740117772015
-        },
-        "random_forest": {
-          "mae": 325206.9423835378,
-          "rmse": 505937.13081593136,
-          "r2": -0.12643994089881283,
-          "mape": 116.80216354152829
-        }
-      },
-      "best_model": "ridge",
-      "best_metrics": {
-        "mae": 325163.22816834826,
-        "rmse": 505142.3526843743,
-        "r2": -0.12290366500189953,
-        "mape": 117.58740117772015
-      },
-      "feature_importance": [
-        {
-          "feature": "cat__Channel_Campaign_Type_Email, Facebook, Instagram | Email",
-          "importance": 0.10352550057152515
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Email, WhatsApp, YouTube | Social Media",
-          "importance": 0.09621890963908936
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Facebook, Google | Influencer",
-          "importance": 0.09189541863793407
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Facebook, WhatsApp, YouTube | Influencer",
-          "importance": 0.08780996473082327
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Google, WhatsApp, YouTube | Email",
-          "importance": 0.07963755653488092
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Instagram, WhatsApp | Social Media",
-          "importance": 0.07743659065276368
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Email, Facebook, WhatsApp | SEO",
-          "importance": 0.07703281267720584
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Facebook, WhatsApp, YouTube | SEO",
-          "importance": 0.07641809517306435
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Email, Google, YouTube | Social Media",
-          "importance": 0.07362612583962236
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Facebook, Google, WhatsApp | Social Media",
-          "importance": 0.0731751378979151
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Email, Facebook | Influencer",
-          "importance": 0.07311622553699883
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Google, Instagram, WhatsApp | Social Media",
-          "importance": 0.07013166359939675
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Email, Google, WhatsApp | Paid Ads",
-          "importance": 0.06959098869603124
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Email, Google, WhatsApp | Social Media",
-          "importance": 0.06476451055128764
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Instagram, WhatsApp | Paid Ads",
-          "importance": 0.06402617494931828
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Facebook, Google, Instagram | Influencer",
-          "importance": 0.06386667469713138
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Google, WhatsApp | Paid Ads",
-          "importance": 0.061228523273666534
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Google, WhatsApp, YouTube | Influencer",
-          "importance": 0.06120907845623717
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Email, Facebook, YouTube | SEO",
-          "importance": 0.06116030952249064
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Facebook, WhatsApp | Email",
-          "importance": 0.060936546291371574
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Facebook, Google, Instagram | Social Media",
-          "importance": 0.06060176377988373
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Email, Instagram, WhatsApp | Social Media",
-          "importance": 0.06013145783795502
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Instagram, WhatsApp, YouTube | Paid Ads",
-          "importance": 0.059024870165471935
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Email, YouTube | Social Media",
-          "importance": 0.05532246822970968
-        },
-        {
-          "feature": "cat__Channel_Campaign_Type_Facebook, Google | Paid Ads",
-          "importance": 0.05495865481823224
-        }
-      ]
-    },
-    "after_funnel": {
-      "display_name": "After-funnel",
-      "description": "Late-stage prediction khi đã có funnel metrics.",
-      "late_stage_prediction": true,
-      "features": [
-        "Brand",
-        "Campaign_Type",
-        "Target_Audience",
-        "Duration",
-        "Channel_Used",
-        "Language",
-        "Customer_Segment",
-        "Month",
-        "Quarter",
-        "Channel_Count",
-        "Is_Multi_Channel",
-        "Duration_Group",
-        "Month_Sin",
-        "Month_Cos",
-        "Brand_Campaign_Type",
-        "Brand_Customer_Segment",
-        "Channel_Campaign_Type",
-        "Impressions",
-        "Clicks",
-        "Leads",
-        "Conversions",
-        "CTR",
-        "Lead_Rate",
-        "Conversion_Rate",
-        "Acquisition_Cost",
-        "Total_Cost"
-      ],
-      "categorical_features": [
-        "Brand",
-        "Campaign_Type",
-        "Target_Audience",
-        "Channel_Used",
-        "Language",
-        "Customer_Segment",
-        "Duration_Group",
-        "Brand_Campaign_Type",
-        "Brand_Customer_Segment",
-        "Channel_Campaign_Type"
-      ],
-      "numeric_features": [
-        "Duration",
-        "Month",
-        "Quarter",
-        "Channel_Count",
-        "Is_Multi_Channel",
-        "Month_Sin",
-        "Month_Cos",
-        "Impressions",
-        "Clicks",
-        "Leads",
-        "Conversions",
-        "CTR",
-        "Lead_Rate",
-        "Conversion_Rate",
-        "Acquisition_Cost",
-        "Total_Cost"
-      ],
-      "split_info": {
-        "strategy": "temporal_strict_date_boundary",
-        "requested_test_size": 0.2,
-        "actual_test_size": 0.20142801428014281,
-        "cutoff_date": "2025-04-04",
-        "train_rows": 133094,
-        "test_rows": 33571,
-        "train_date_min": "2024-07-01",
-        "train_date_max": "2025-04-03",
-        "test_date_min": "2025-04-04",
-        "test_date_max": "2025-06-24",
-        "temporal_boundary_valid": true
-      },
-      "metrics": {
-        "dummy": {
-          "mae": 324976.0216930588,
-          "rmse": 505861.06433953706,
-          "r2": -0.12610125108643833,
-          "mape": 116.55086689185154
-        },
-        "ridge": {
-          "mae": 165383.2374796201,
-          "rmse": 259929.21846694482,
-          "r2": 0.7026793072291323,
-          "mape": 38.13091215434826
-        },
-        "random_forest": {
-          "mae": 155138.5014217886,
-          "rmse": 233819.75597288006,
-          "r2": 0.7594101286521425,
-          "mape": 35.56053858338003
-        }
-      },
-      "best_model": "random_forest",
-      "best_metrics": {
-        "mae": 155138.5014217886,
-        "rmse": 233819.75597288006,
-        "r2": 0.7594101286521425,
-        "mape": 35.56053858338003
-      },
-      "feature_importance": [
-        {
-          "feature": "num__Conversions",
-          "importance": 0.9553753403954626
-        },
-        {
-          "feature": "num__Lead_Rate",
-          "importance": 0.00349591473250818
-        },
-        {
-          "feature": "num__Impressions",
-          "importance": 0.0034741805504496415
-        },
-        {
-          "feature": "num__CTR",
-          "importance": 0.003468855270261146
-        },
-        {
-          "feature": "num__Clicks",
-          "importance": 0.0030054817199662003
-        },
-        {
-          "feature": "num__Conversion_Rate",
-          "importance": 0.002700738616251587
-        },
-        {
-          "feature": "num__Acquisition_Cost",
-          "importance": 0.0026834881250296307
-        },
-        {
-          "feature": "num__Total_Cost",
-          "importance": 0.0026810378393493785
-        },
-        {
-          "feature": "num__Leads",
-          "importance": 0.002496270567176005
-        },
-        {
-          "feature": "num__Duration",
-          "importance": 0.0024055979502645257
-        },
-        {
-          "feature": "num__Month",
-          "importance": 0.0010097466042003082
-        },
-        {
-          "feature": "num__Month_Sin",
-          "importance": 0.0009586944462803118
-        },
-        {
-          "feature": "num__Month_Cos",
-          "importance": 0.000868125845161945
-        },
-        {
-          "feature": "num__Channel_Count",
-          "importance": 0.0004559620089123925
-        },
-        {
-          "feature": "cat__Language_Hindi",
-          "importance": 0.00031597764506944214
-        },
-        {
-          "feature": "cat__Language_Bengali",
-          "importance": 0.00031571162001147997
-        },
-        {
-          "feature": "cat__Language_English",
-          "importance": 0.00031126228033192193
-        },
-        {
-          "feature": "cat__Language_Tamil",
-          "importance": 0.00030596453154138446
-        },
-        {
-          "feature": "cat__Duration_Group_Medium",
-          "importance": 0.0002833336998706896
-        },
-        {
-          "feature": "cat__Target_Audience_Youth",
-          "importance": 0.00028266966775045995
-        },
-        {
-          "feature": "cat__Target_Audience_Premium Shoppers",
-          "importance": 0.00028134514358155356
-        },
-        {
-          "feature": "cat__Target_Audience_Tier 2 City Customers",
-          "importance": 0.0002806645356728768
-        },
-        {
-          "feature": "cat__Target_Audience_College Students",
-          "importance": 0.00026933393974466497
-        },
-        {
-          "feature": "cat__Target_Audience_Working Women",
-          "importance": 0.0002588311584489746
-        },
-        {
-          "feature": "cat__Brand_Tira",
-          "importance": 0.00022988715585768284
-        }
-      ]
-    }
+    "41_revenue_lift_distribution": "results/plots/ml/41_revenue_lift_distribution.png"
   }
 }

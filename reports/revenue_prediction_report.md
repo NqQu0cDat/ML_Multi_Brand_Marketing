@@ -1,123 +1,146 @@
-# Revenue Prediction for Marketing Campaigns
+# Expected Revenue và Revenue Lift
 
-## 1. Project Overview
+## 1. Mục tiêu
 
-Đề tài này mở rộng project Multi-Brand Marketing Campaign Performance Analysis sang Machine Learning để dự đoán Revenue của campaign. Pipeline ML được tách riêng và không thay đổi logic EDA / Business Analytics hiện tại.
+Lập mốc doanh thu kỳ vọng chỉ từ thông tin biết **trước** chiến dịch, rồi so với doanh thu thực tế:
 
-## 2. ML Problem Definition
+`Revenue_Lift_Pct = (Revenue - Expected_Revenue) / Expected_Revenue * 100`
 
-- Bài toán: Regression.
-- Target: `Revenue`.
-- Mục tiêu: dự đoán doanh thu campaign và so sánh hai bối cảnh dự đoán.
+## 2. Kết luận chính
 
-## 3. Dataset and Target
+- Thuật toán được chọn: **dummy_mean** (RMSE thấp nhất trên tập test).
+- `dummy_mean` được chọn nghĩa là không thuật toán nào hơn việc đoán bằng doanh thu trung bình.
+- Feature biết trước chiến dịch **gần như không giải thích được Revenue**. Expected Revenue vì vậy gần như giống nhau giữa các campaign, và Lift chủ yếu phản ánh doanh thu cao hay thấp. Không dùng Lift để kết luận campaign được vận hành tốt hay kém.
 
-- Dataset: `data/processed/marketing_campaigns_features.csv`.
-- Số dòng: **166,665**.
-- Số cột: **36**.
-- Target được train bằng `log1p(Revenue)` và đổi ngược bằng `expm1()` khi evaluate/predict.
+## 3. Chia dữ liệu 5:3:2 theo thời gian
 
-## 4. Feature Sets
+| Tập | Số dòng | Từ ngày | Đến ngày |
+|---|---|---|---|
+| train | 83,288 | 2024-07-01 | 2024-12-20 |
+| test | 49,806 | 2024-12-21 | 2025-04-03 |
+| backtest | 33,571 | 2025-04-04 | 2025-06-24 |
 
-### Pre-campaign
+Model train trên tập train; tập test để chọn thuật toán; backtest chỉ để kiểm tra.
 
-Feature dùng trước khi campaign chạy:
+## 4. So sánh thuật toán
 
-```text
-Brand, Campaign_Type, Target_Audience, Duration, Channel_Used, Language, Customer_Segment, Month, Quarter, Channel_Count, Is_Multi_Channel, Duration_Group, Month_Sin, Month_Cos, Brand_Campaign_Type, Brand_Customer_Segment, Channel_Campaign_Type
-```
+### Test
 
-### After-funnel
+| Model | R2 | MAE | RMSE | MAPE |
+|---|---|---|---|---|
+| dummy_mean | -0.0000 | 354,793 | 489,224 | 181.2% |
+| ridge_log | -0.1577 | 333,873 | 526,393 | 110.4% |
+| gamma_glm | -0.0010 | 355,242 | 489,478 | 181.5% |
+| random_forest | -0.0007 | 355,120 | 489,397 | 181.4% |
+| hist_gb_gamma | -0.0001 | 354,796 | 489,258 | 181.1% |
+| xgboost_gamma | -0.0021 | 355,133 | 489,742 | 181.2% |
 
-Feature late-stage, chỉ dùng khi đã có funnel metrics:
+### Backtest
 
-```text
-Brand, Campaign_Type, Target_Audience, Duration, Channel_Used, Language, Customer_Segment, Month, Quarter, Channel_Count, Is_Multi_Channel, Duration_Group, Month_Sin, Month_Cos, Brand_Campaign_Type, Brand_Customer_Segment, Channel_Campaign_Type, Impressions, Clicks, Leads, Conversions, CTR, Lead_Rate, Conversion_Rate, Acquisition_Cost, Total_Cost
-```
+| Model | R2 | MAE | RMSE | MAPE |
+|---|---|---|---|---|
+| dummy_mean | -0.0003 | 349,959 | 476,759 | 183.7% |
+| ridge_log | -0.1281 | 325,314 | 506,315 | 116.4% |
+| gamma_glm | -0.0021 | 353,260 | 477,200 | 187.9% |
+| random_forest | -0.0008 | 350,478 | 476,879 | 184.2% |
+| hist_gb_gamma | -0.0003 | 349,958 | 476,763 | 183.6% |
+| xgboost_gamma | -0.0013 | 350,238 | 476,998 | 183.8% |
 
-## 5. Leakage Prevention
+![So sánh RMSE](../results/plots/ml/35_model_comparison_rmse.png)
 
-Các cột bị loại khỏi cả hai scenario:
+## 5. Vì sao thích hợp, vì sao không
 
-```text
-Revenue, ROI, Revenue_per_Conversion, Revenue_per_Click
-```
+### dummy_mean (được chọn)
 
-Pre-campaign model không dùng Impressions, Clicks, Leads, Conversions, Acquisition_Cost (chi phí trên một conversion), Total_Cost hoặc KPI sinh từ funnel. After-funnel model phải được hiểu là late-stage prediction, không phải dự đoán trước campaign.
+- Giả định: Mọi campaign có cùng kỳ vọng bằng doanh thu trung bình.
+- Thích hợp: Là mốc sàn: thuật toán nào không hơn nó thì feature không mang thông tin.
+- Không thích hợp: Không phân biệt được campaign nào với campaign nào.
+- Đo được: RMSE test thấp hơn mốc trung bình **0.00%** (số âm là kém hơn), R2 backtest **-0.0003**.
 
-## 6. Train/Test Split Strategy
+### ridge_log
 
-- Pre-campaign: **Temporal split với ranh giới ngày nghiêm ngặt tại 2025-04-04; train_date_max=2025-04-03 và test_date_min=2025-04-04.**
-- After-funnel: **Temporal split với ranh giới ngày nghiêm ngặt tại 2025-04-04; train_date_max=2025-04-03 và test_date_min=2025-04-04.**
-- Pipeline không cho cùng một ngày xuất hiện ở cả train và test khi temporal split.
+- Giả định: Quan hệ tuyến tính trên log(Revenue).
+- Thích hợp: Đơn giản, chịu được Revenue lệch phải.
+- Không thích hợp: Đổi ngược từ log cho ra trung bình nhân, thấp hơn trung bình thật, nên Lift bị đẩy lên.
+- Đo được: RMSE test thấp hơn mốc trung bình **-7.60%** (số âm là kém hơn), R2 backtest **-0.1281**.
 
-## 7. Model Comparison
+### gamma_glm
 
-### Pre-campaign
+- Giả định: Revenue dương, phương sai tăng theo giá trị; liên kết log.
+- Thích hợp: Dự đoán đúng trung bình Revenue, hệ số đọc được theo phần trăm.
+- Không thích hợp: Chỉ bắt được hiệu ứng nhân đơn giản; không tạo ra tín hiệu khi feature không có.
+- Đo được: RMSE test thấp hơn mốc trung bình **-0.05%** (số âm là kém hơn), R2 backtest **-0.0021**.
 
-| Model | MAE | RMSE | R2 | MAPE |
-|---|---:|---:|---:|---:|
-| dummy | 324,976.0217 | 505,861.0643 | -0.1261 | 116.5509% |
-| ridge | 325,163.2282 | 505,142.3527 | -0.1229 | 117.5874% |
-| random_forest | 325,206.9424 | 505,937.1308 | -0.1264 | 116.8022% |
+### random_forest
 
-### After-funnel
+- Giả định: Không giả định dạng quan hệ.
+- Thích hợp: Tự tìm tương tác giữa các thuộc tính.
+- Không thích hợp: Dễ học nhiễu khi tín hiệu yếu; khó giải thích; file model lớn hơn.
+- Đo được: RMSE test thấp hơn mốc trung bình **-0.04%** (số âm là kém hơn), R2 backtest **-0.0008**.
 
-| Model | MAE | RMSE | R2 | MAPE |
-|---|---:|---:|---:|---:|
-| dummy | 324,976.0217 | 505,861.0643 | -0.1261 | 116.5509% |
-| ridge | 165,383.2375 | 259,929.2185 | 0.7027 | 38.1309% |
-| random_forest | 155,138.5014 | 233,819.7560 | 0.7594 | 35.5605% |
+### hist_gb_gamma
 
-![Model Comparison RMSE](../results/plots/ml/35_model_comparison_rmse.png)
+- Giả định: Cộng dồn nhiều cây nhỏ, hàm mất mát Gamma.
+- Thích hợp: Hợp target dương lệch phải và bắt được tương tác.
+- Không thích hợp: Cần tinh chỉnh; với tín hiệu yếu dễ kém hơn mốc trung bình.
+- Đo được: RMSE test thấp hơn mốc trung bình **-0.01%** (số âm là kém hơn), R2 backtest **-0.0003**.
 
-## 8. Best Model for Pre-campaign
+### xgboost_gamma
 
-- Best model: **ridge**.
-- RMSE: **505,142.3527**.
-- MAE: **325,163.2282**.
-- R2: **-0.1229**.
-- MAPE: **117.5874%**.
+- Giả định: Boosting với mục tiêu Gamma.
+- Thích hợp: Mạnh trên dữ liệu bảng khi có tín hiệu.
+- Không thích hợp: Thêm thư viện phụ thuộc; không hơn gì nếu feature không có thông tin.
+- Đo được: RMSE test thấp hơn mốc trung bình **-0.11%** (số âm là kém hơn), R2 backtest **-0.0013**.
 
-![Pre-campaign Actual vs Predicted](../results/plots/ml/31_actual_vs_predicted_pre_campaign.png)
+## 6. Backtest theo tháng (dummy_mean)
 
-![Pre-campaign Residual](../results/plots/ml/32_residual_distribution_pre_campaign.png)
+| Tháng | Số campaign | Actual | Expected | Lift % |
+|---|---|---|---|---|
+| 2025-04 | 13,161 | 6,645,211,557 | 6,781,606,484 | -2.01 |
+| 2025-05 | 14,948 | 7,620,354,088 | 7,702,412,714 | -1.07 |
+| 2025-06 | 5,462 | 2,774,288,952 | 2,814,462,018 | -1.43 |
 
-## 9. Best Model for After-funnel
+## 7. Revenue Lift trên toàn bộ dữ liệu
 
-- Best model: **random_forest**.
-- RMSE: **233,819.7560**.
-- MAE: **155,138.5014**.
-- R2: **0.7594**.
-- MAPE: **35.5605%**.
+Expected Revenue dự đoán Out-of-Fold 5 fold (fold chia ngẫu nhiên, không theo thời gian).
+Cột "nhóm" là mốc trung bình theo Brand x Channel_Used x Campaign_Type.
 
-![After-funnel Actual vs Predicted](../results/plots/ml/33_actual_vs_predicted_after_funnel.png)
+- Lift trung vị: **-30.1%**; campaign vượt kỳ vọng: **35.7%**.
+- R2 Out-of-Fold của model: **-0.0000**; của mốc nhóm: **-0.0050**.
 
-![After-funnel Residual](../results/plots/ml/34_residual_distribution_after_funnel.png)
+![Phân phối Lift](../results/plots/ml/41_revenue_lift_distribution.png)
 
-## 10. Interpretation
+### Top 10 vượt kỳ vọng
 
-Pre-campaign model chỉ dùng thông tin biết trước, với R2 = **-0.1229**. R2 gần 0 hoặc âm nghĩa là các thuộc tính này không dự đoán được Revenue, không nên dùng model để lập ngân sách. Muốn cải thiện cần dữ liệu biết trước khác, ví dụ ngân sách dự kiến. After-funnel model thường có nhiều tín hiệu hơn vì đã biết funnel metrics, nên cần diễn giải là dự đoán late-stage.
+| Campaign_ID | Brand | Channel_Used | Campaign_Type | Revenue | Expected | Lift % | Lift % (nhóm) |
+|---|---|---|---|---|---|---|---|
+| NY-CMP-13007 | Nykaa | Email, Facebook, YouTube | Paid Ads | 4,579,910 | 513,992 | 791.0 | 935.1 |
+| TI-CMP-42309 | Tira | YouTube | Paid Ads | 4,517,478 | 513,992 | 778.9 | 840.6 |
+| NY-CMP-44157 | Nykaa | YouTube | SEO | 4,412,709 | 514,202 | 758.2 | 778.5 |
+| PU-CMP-22268 | Purplle | WhatsApp, YouTube | Paid Ads | 4,345,920 | 513,437 | 746.4 | 789.0 |
+| NY-CMP-38379 | Nykaa | Instagram | Influencer | 4,326,120 | 513,992 | 741.7 | 718.9 |
+| TI-CMP-33733 | Tira | Facebook, WhatsApp | SEO | 4,277,700 | 513,605 | 732.9 | 682.8 |
+| NY-CMP-6741 | Nykaa | WhatsApp | Paid Ads | 4,264,178 | 513,437 | 730.5 | 719.4 |
+| TI-CMP-52788 | Tira | Email, Facebook | Influencer | 4,231,273 | 514,296 | 722.7 | 684.6 |
+| TI-CMP-27796 | Tira | Google, YouTube | Email | 4,207,876 | 514,202 | 718.3 | 841.2 |
+| PU-CMP-36294 | Purplle | Instagram | Influencer | 4,195,620 | 514,296 | 715.8 | 680.8 |
 
-## 11. Limitations
+### Top 10 dưới kỳ vọng
 
-- Kết quả phụ thuộc vào dữ liệu lịch sử và không chứng minh quan hệ nhân quả.
-- Pre-campaign model không thấy hành vi thực tế sau launch nên độ chính xác thường thấp hơn.
-- After-funnel model không nên dùng cho quyết định ngân sách trước campaign.
-- Nếu dataset thay đổi schema, cần kiểm tra lại feature set và leakage rules.
+| Campaign_ID | Brand | Channel_Used | Campaign_Type | Revenue | Expected | Lift % | Lift % (nhóm) |
+|---|---|---|---|---|---|---|---|
+| TI-CMP-29039 | Tira | Email | Email | 3,895 | 514,202 | -99.2 | -99.3 |
+| PU-CMP-17910 | Purplle | Email, WhatsApp, YouTube | SEO | 6,061 | 513,605 | -98.8 | -98.9 |
+| TI-CMP-20738 | Tira | Email, Instagram, WhatsApp | Influencer | 6,072 | 513,437 | -98.8 | -98.9 |
+| NY-CMP-24406 | Nykaa | Facebook, YouTube | Paid Ads | 6,183 | 513,992 | -98.8 | -98.8 |
+| TI-CMP-22313 | Tira | Instagram | Paid Ads | 6,240 | 513,992 | -98.8 | -98.8 |
+| PU-CMP-15953 | Purplle | Email, Facebook, YouTube | Email | 6,902 | 514,296 | -98.7 | -98.6 |
+| TI-CMP-56201 | Tira | Facebook, WhatsApp, YouTube | Email | 6,987 | 514,202 | -98.6 | -98.7 |
+| PU-CMP-34715 | Purplle | Google | Paid Ads | 7,106 | 513,437 | -98.6 | -98.7 |
+| TI-CMP-15259 | Tira | Facebook, WhatsApp, YouTube | Social Media | 7,245 | 513,437 | -98.6 | -98.7 |
+| PU-CMP-24764 | Purplle | Google | Influencer | 7,350 | 513,992 | -98.6 | -98.5 |
 
-## 12. How to Use in Streamlit Dashboard
+## 8. Giới hạn
 
-Train model trước:
-
-```bash
-venv/bin/python src/train_revenue_prediction.py
-```
-
-Chạy dashboard:
-
-```bash
-venv/bin/python -m streamlit run app/streamlit_app.py
-```
-
-Mở tab **Revenue Prediction ML**, chọn scenario, nhập feature và bấm Predict Revenue.
+- Lift là chênh lệch so với mốc dự đoán, không chứng minh nguyên nhân.
+- Loại khỏi feature: Revenue, ROI, Revenue_per_Conversion, Revenue_per_Click, Impressions, Clicks, Leads, Conversions, CTR, Lead_Rate, Conversion_Rate, Acquisition_Cost, Total_Cost, Engagement_Score.

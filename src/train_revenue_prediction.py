@@ -1,375 +1,285 @@
-"""Train Revenue Prediction models cho campaign marketing."""
+"""Lập mốc Expected Revenue trước chiến dịch và đo Revenue Lift."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
-import tempfile
 from pathlib import Path
 from typing import Any
-
-os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "matplotlib"))
 
 import matplotlib
 
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import seaborn as sns
 
 from utils.revenue_prediction import (
     CAC_COT_CAM,
-    SCENARIO_CONFIG,
-    KetQuaScenario,
+    FEATURE_PRE_CAMPAIGN,
+    TARGET,
+    du_doan_ky_vong_oof,
     du_doan_revenue,
     ghi_json,
+    kiem_tra_cot_bat_buoc,
+    kiem_tra_data_leakage,
     luu_model,
+    tach_feature_theo_kieu,
+    tach_theo_thoi_gian,
     tai_du_lieu_revenue,
-    train_scenario,
+    tao_model_candidates,
+    tao_pipeline,
+    tinh_metrics,
 )
 
 DUONG_DAN_DU_LIEU = Path("data/processed/marketing_campaigns_features.csv")
+DUONG_DAN_KY_VONG = Path("data/processed/revenue_expected.csv")
 THU_MUC_MODEL = Path("models/revenue_prediction")
 THU_MUC_BIEU_DO = Path("results/plots/ml")
 DUONG_DAN_SUMMARY = Path("results/metrics/revenue_prediction_summary.json")
 DUONG_DAN_REPORT = Path("reports/revenue_prediction_report.md")
 DUONG_DAN_NOTEBOOK = Path("notebooks/03_revenue_prediction.ipynb")
 
+COT_TOP = [
+    "Campaign_ID",
+    "Date",
+    "Brand",
+    "Channel_Used",
+    "Campaign_Type",
+    "Revenue",
+    "Expected_Revenue",
+    "Revenue_Lift_Pct",
+    "Expected_Revenue_Group",
+    "Revenue_Lift_Pct_Group",
+]
 
-def phan_tich_tham_so() -> argparse.Namespace:
-    """Đọc tham số dòng lệnh cho pipeline ML."""
-    bo_phan_tich = argparse.ArgumentParser(
-        description="Train Revenue Prediction models cho campaign marketing."
-    )
-    bo_phan_tich.add_argument(
-        "--duong-dan-input",
-        "--input-csv",
-        default=str(DUONG_DAN_DU_LIEU),
-        help="Đường dẫn file marketing_campaigns_features.csv.",
-    )
-    return bo_phan_tich.parse_args()
+# (giả định, điểm hợp, điểm không hợp)
+GIAI_THICH_MODEL = {
+    "dummy_mean": (
+        "Mọi campaign có cùng kỳ vọng bằng doanh thu trung bình.",
+        "Là mốc sàn: thuật toán nào không hơn nó thì feature không mang thông tin.",
+        "Không phân biệt được campaign nào với campaign nào.",
+    ),
+    "ridge_log": (
+        "Quan hệ tuyến tính trên log(Revenue).",
+        "Đơn giản, chịu được Revenue lệch phải.",
+        "Đổi ngược từ log cho ra trung bình nhân, thấp hơn trung bình thật, nên Lift bị đẩy lên.",
+    ),
+    "gamma_glm": (
+        "Revenue dương, phương sai tăng theo giá trị; liên kết log.",
+        "Dự đoán đúng trung bình Revenue, hệ số đọc được theo phần trăm.",
+        "Chỉ bắt được hiệu ứng nhân đơn giản; không tạo ra tín hiệu khi feature không có.",
+    ),
+    "random_forest": (
+        "Không giả định dạng quan hệ.",
+        "Tự tìm tương tác giữa các thuộc tính.",
+        "Dễ học nhiễu khi tín hiệu yếu; khó giải thích; file model lớn hơn.",
+    ),
+    "hist_gb_gamma": (
+        "Cộng dồn nhiều cây nhỏ, hàm mất mát Gamma.",
+        "Hợp target dương lệch phải và bắt được tương tác.",
+        "Cần tinh chỉnh; với tín hiệu yếu dễ kém hơn mốc trung bình.",
+    ),
+    "xgboost_gamma": (
+        "Boosting với mục tiêu Gamma.",
+        "Mạnh trên dữ liệu bảng khi có tín hiệu.",
+        "Thêm thư viện phụ thuộc; không hơn gì nếu feature không có thông tin.",
+    ),
+}
 
 
-def luu_bieu_do(duong_dan: Path) -> None:
-    """Lưu biểu đồ hiện tại."""
-    duong_dan.parent.mkdir(parents=True, exist_ok=True)
+def luu_bieu_do(ten_tep: str) -> str:
+    THU_MUC_BIEU_DO.mkdir(parents=True, exist_ok=True)
+    duong_dan = THU_MUC_BIEU_DO / ten_tep
     plt.tight_layout()
-    plt.savefig(duong_dan, dpi=160, bbox_inches="tight")
+    plt.savefig(duong_dan, dpi=140, bbox_inches="tight")
     plt.close()
+    return str(duong_dan)
 
 
-def ve_actual_vs_predicted(
-    ket_qua: KetQuaScenario,
-    duong_dan: Path,
-    tieu_de: str,
-) -> None:
-    """Vẽ actual vs predicted revenue."""
-    mau = pd.DataFrame(
-        {
-            "Actual Revenue": ket_qua.y_test,
-            "Predicted Revenue": ket_qua.y_pred_best,
-        }
-    )
-    if len(mau) > 20000:
-        mau = mau.sample(n=20000, random_state=42)
-    gioi_han = max(mau["Actual Revenue"].max(), mau["Predicted Revenue"].max())
-    plt.figure(figsize=(8, 8))
-    sns.scatterplot(data=mau, x="Actual Revenue", y="Predicted Revenue", alpha=0.35, linewidth=0)
-    plt.plot([0, gioi_han], [0, gioi_han], color="#dc2626", linestyle="--")
-    plt.title(tieu_de)
-    luu_bieu_do(duong_dan)
+def ve_bieu_do(
+    bang_metrics: pd.DataFrame, y_test: np.ndarray, y_pred: np.ndarray, du_lieu: pd.DataFrame
+) -> dict[str, str]:
+    """Vẽ các biểu đồ của phần dự đoán."""
+    plots: dict[str, str] = {}
+    mau = np.random.default_rng(42).choice(len(y_test), min(10000, len(y_test)), replace=False)
+    plt.figure(figsize=(8, 6))
+    plt.scatter(y_pred[mau], y_test[mau], s=5, alpha=0.3)
+    plt.xlabel("Expected Revenue")
+    plt.ylabel("Actual Revenue")
+    plt.title("Test set: Actual vs Expected Revenue")
+    plots["31_actual_vs_predicted_pre_campaign"] = luu_bieu_do("31_actual_vs_predicted_pre_campaign.png")
+
+    plt.figure(figsize=(9, 5))
+    sns.histplot(y_test - y_pred, bins=60)
+    plt.xlabel("Actual - Expected")
+    plt.title("Test set: residual")
+    plots["32_residual_distribution_pre_campaign"] = luu_bieu_do("32_residual_distribution_pre_campaign.png")
+
+    plt.figure(figsize=(10, 5))
+    sns.barplot(data=bang_metrics, x="model", y="rmse", hue="tap")
+    plt.title("RMSE theo thuật toán (test và backtest)")
+    plots["35_model_comparison_rmse"] = luu_bieu_do("35_model_comparison_rmse.png")
+
+    plt.figure(figsize=(9, 5))
+    sns.histplot(du_lieu["Revenue_Lift_Pct"].clip(upper=500), bins=80)
+    plt.axvline(0, color="#dc2626", linestyle="--")
+    plt.xlabel("Revenue Lift % (cắt tại 500)")
+    plt.title("Phân phối Revenue Lift")
+    plots["41_revenue_lift_distribution"] = luu_bieu_do("41_revenue_lift_distribution.png")
+    return plots
 
 
-def ve_residual_distribution(
-    ket_qua: KetQuaScenario,
-    duong_dan: Path,
-    tieu_de: str,
-) -> None:
-    """Vẽ phân phối residual."""
-    residual = ket_qua.y_test - ket_qua.y_pred_best
-    plt.figure(figsize=(10, 6))
-    sns.histplot(residual, bins=60, kde=True, color="#2563eb")
-    plt.title(tieu_de)
-    plt.xlabel("Actual Revenue - Predicted Revenue")
-    luu_bieu_do(duong_dan)
-
-
-def ve_model_comparison(
-    ket_qua_scenarios: dict[str, KetQuaScenario],
-    duong_dan: Path,
-) -> None:
-    """Vẽ so sánh RMSE giữa các model."""
-    ban_ghi = []
-    for scenario, ket_qua in ket_qua_scenarios.items():
-        for ten_model, metrics in ket_qua.metrics.items():
-            ban_ghi.append(
-                {
-                    "Scenario": SCENARIO_CONFIG[scenario]["ten_hien_thi"],
-                    "Model": ten_model,
-                    "RMSE": metrics["rmse"],
-                }
-            )
-    bang = pd.DataFrame(ban_ghi)
-    plt.figure(figsize=(11, 6))
-    sns.barplot(data=bang, x="Model", y="RMSE", hue="Scenario")
-    plt.title("Model Comparison by RMSE")
-    plt.xticks(rotation=20, ha="right")
-    luu_bieu_do(duong_dan)
-
-
-def ve_feature_importance(
-    ket_qua_scenarios: dict[str, KetQuaScenario],
-    duong_dan: Path,
-) -> bool:
-    """Vẽ feature importance của best model nếu có hỗ trợ."""
-    ban_ghi = []
-    for scenario, ket_qua in ket_qua_scenarios.items():
-        for dong in ket_qua.feature_importance[:15]:
-            ban_ghi.append(
-                {
-                    "Scenario": SCENARIO_CONFIG[scenario]["ten_hien_thi"],
-                    "Feature": dong["feature"],
-                    "Importance": dong["importance"],
-                }
-            )
-    if not ban_ghi:
-        return False
-    bang = pd.DataFrame(ban_ghi)
-    plt.figure(figsize=(12, max(6, len(bang) * 0.22)))
-    sns.barplot(data=bang, x="Importance", y="Feature", hue="Scenario")
-    plt.title("Feature Importance of Best Models")
-    luu_bieu_do(duong_dan)
-    return True
-
-
-def tao_summary(
-    du_lieu: pd.DataFrame,
-    ket_qua_scenarios: dict[str, KetQuaScenario],
-    plots: dict[str, str],
-) -> dict[str, Any]:
-    """Tạo summary JSON cho Revenue Prediction."""
-    summary: dict[str, Any] = {
-        "project_name": "Revenue Prediction for Marketing Campaigns",
-        "target": "Revenue",
-        "rows": int(len(du_lieu)),
-        "columns": int(len(du_lieu.columns)),
-        "leakage_prevention": {
-            "excluded_columns": CAC_COT_CAM,
-            "note": "Không dùng ROI hoặc bất kỳ feature nào được tính trực tiếp từ Revenue.",
-        },
-        "xgboost_available": "xgboost" in next(iter(ket_qua_scenarios.values())).metrics,
-        "plots": plots,
-        "scenarios": {},
-    }
-    for scenario, ket_qua in ket_qua_scenarios.items():
-        summary["scenarios"][scenario] = {
-            "display_name": SCENARIO_CONFIG[scenario]["ten_hien_thi"],
-            "description": SCENARIO_CONFIG[scenario]["mo_ta"],
-            "late_stage_prediction": SCENARIO_CONFIG[scenario]["late_stage"],
-            "features": ket_qua.feature_columns,
-            "categorical_features": ket_qua.categorical_features,
-            "numeric_features": ket_qua.numeric_features,
-            "split_info": ket_qua.split_info,
-            "metrics": ket_qua.metrics,
-            "best_model": ket_qua.best_model_name,
-            "best_metrics": ket_qua.metrics[ket_qua.best_model_name],
-            "feature_importance": ket_qua.feature_importance,
-        }
-    return summary
-
-
-def dinh_dang_metric(gia_tri: float) -> str:
-    """Định dạng metric trong report."""
-    if pd.isna(gia_tri):
-        return "N/A"
-    return f"{gia_tri:,.4f}"
-
-
-def tao_bang_metrics_markdown(metrics: dict[str, dict[str, float]]) -> str:
-    """Tạo bảng Markdown cho metrics."""
-    dong = ["| Model | MAE | RMSE | R2 | MAPE |", "|---|---:|---:|---:|---:|"]
-    for ten_model, gia_tri in metrics.items():
-        dong.append(
-            "| "
-            f"{ten_model} | "
-            f"{dinh_dang_metric(gia_tri['mae'])} | "
-            f"{dinh_dang_metric(gia_tri['rmse'])} | "
-            f"{dinh_dang_metric(gia_tri['r2'])} | "
-            f"{dinh_dang_metric(gia_tri['mape'])}% |"
-        )
+def bang_md(cot: list[str], cac_dong: list[list[Any]]) -> str:
+    dong = ["| " + " | ".join(cot) + " |", "|" + "---|" * len(cot)]
+    dong += ["| " + " | ".join(str(x) for x in d) + " |" for d in cac_dong]
     return "\n".join(dong)
 
 
-def mo_ta_split(split_info: dict[str, Any]) -> str:
-    """Mô tả chiến lược split thực tế để đưa vào report."""
-    if split_info.get("strategy") == "random_fallback":
-        return (
-            "Random fallback 80/20 với random_state="
-            f"{split_info.get('random_state')}. Lý do: {split_info.get('fallback_reason')}"
-        )
-    return (
-        "Temporal split với ranh giới ngày nghiêm ngặt tại "
-        f"{split_info.get('cutoff_date')}; train_date_max={split_info.get('train_date_max')} "
-        f"và test_date_min={split_info.get('test_date_min')}."
+def bang_metrics_md(metrics: dict[str, dict[str, dict[str, float]]], tap: str) -> str:
+    return bang_md(
+        ["Model", "R2", "MAE", "RMSE", "MAPE"],
+        [
+            [ten, f"{m[tap]['r2']:.4f}", f"{m[tap]['mae']:,.0f}", f"{m[tap]['rmse']:,.0f}", f"{m[tap]['mape']:.1f}%"]
+            for ten, m in metrics.items()
+        ],
     )
 
 
-def tao_report(summary: dict[str, Any]) -> None:
-    """Tạo report Revenue Prediction bằng Markdown."""
-    DUONG_DAN_REPORT.parent.mkdir(parents=True, exist_ok=True)
-    pre = summary["scenarios"]["pre_campaign"]
-    after = summary["scenarios"]["after_funnel"]
-    noi_dung = f"""# Revenue Prediction for Marketing Campaigns
+def bang_top_md(cac_dong: list[dict[str, Any]]) -> str:
+    return bang_md(
+        ["Campaign_ID", "Brand", "Channel_Used", "Campaign_Type", "Revenue", "Expected", "Lift %", "Lift % (nhóm)"],
+        [
+            [d["Campaign_ID"], d["Brand"], d["Channel_Used"], d["Campaign_Type"], f"{d['Revenue']:,.0f}",
+             f"{d['Expected_Revenue']:,.0f}", f"{d['Revenue_Lift_Pct']:,.1f}", f"{d['Revenue_Lift_Pct_Group']:,.1f}"]
+            for d in cac_dong
+        ],
+    )
 
-## 1. Project Overview
 
-Đề tài này mở rộng project Multi-Brand Marketing Campaign Performance Analysis sang Machine Learning để dự đoán Revenue của campaign. Pipeline ML được tách riêng và không thay đổi logic EDA / Business Analytics hiện tại.
+def tao_report(tom_tat: dict[str, Any]) -> None:
+    """Báo cáo Markdown; nhận định được viết theo số đo."""
+    metrics = tom_tat["metrics"]
+    moc = metrics["dummy_mean"]["test"]["rmse"]
+    chon = tom_tat["best_model"]
+    giai_thich = []
+    for ten, m in metrics.items():
+        gia_dinh, hop, khong_hop = GIAI_THICH_MODEL[ten]
+        chenh = (moc - m["test"]["rmse"]) / moc * 100
+        giai_thich.append(
+            f"### {ten}{' (được chọn)' if ten == chon else ''}\n\n"
+            f"- Giả định: {gia_dinh}\n- Thích hợp: {hop}\n- Không thích hợp: {khong_hop}\n"
+            f"- Đo được: RMSE test thấp hơn mốc trung bình **{chenh:.2f}%** "
+            f"(số âm là kém hơn), R2 backtest **{m['backtest']['r2']:.4f}**."
+        )
+    r2 = metrics[chon]["backtest"]["r2"]
+    ket_luan = (
+        "Feature biết trước chiến dịch **gần như không giải thích được Revenue**. "
+        "Expected Revenue vì vậy gần như giống nhau giữa các campaign, và Lift chủ yếu phản ánh "
+        "doanh thu cao hay thấp. Không dùng Lift để kết luận campaign được vận hành tốt hay kém."
+        if r2 < 0.05
+        else "Model giải thích được một phần Revenue; vẫn cần đọc Lift cùng sai số của model."
+    )
+    cac_tap = bang_md(
+        ["Tập", "Số dòng", "Từ ngày", "Đến ngày"],
+        [[t, f"{v['rows']:,}", v["date_min"], v["date_max"]] for t, v in tom_tat["split"].items()],
+    )
+    thang = bang_md(
+        ["Tháng", "Số campaign", "Actual", "Expected", "Lift %"],
+        [[d["month"], f"{d['campaigns']:,}", f"{d['actual']:,.0f}", f"{d['expected']:,.0f}", f"{d['lift_pct']:.2f}"]
+         for d in tom_tat["backtest_by_month"]],
+    )
+    lift = tom_tat["lift_stats"]
+    noi_dung = f"""# Expected Revenue và Revenue Lift
 
-## 2. ML Problem Definition
+## 1. Mục tiêu
 
-- Bài toán: Regression.
-- Target: `Revenue`.
-- Mục tiêu: dự đoán doanh thu campaign và so sánh hai bối cảnh dự đoán.
+Lập mốc doanh thu kỳ vọng chỉ từ thông tin biết **trước** chiến dịch, rồi so với doanh thu thực tế:
 
-## 3. Dataset and Target
+`Revenue_Lift_Pct = (Revenue - Expected_Revenue) / Expected_Revenue * 100`
 
-- Dataset: `data/processed/marketing_campaigns_features.csv`.
-- Số dòng: **{summary['rows']:,}**.
-- Số cột: **{summary['columns']:,}**.
-- Target được train bằng `log1p(Revenue)` và đổi ngược bằng `expm1()` khi evaluate/predict.
+## 2. Kết luận chính
 
-## 4. Feature Sets
+- Thuật toán được chọn: **{chon}** (RMSE thấp nhất trên tập test).
+- `dummy_mean` được chọn nghĩa là không thuật toán nào hơn việc đoán bằng doanh thu trung bình.
+- {ket_luan}
 
-### Pre-campaign
+## 3. Chia dữ liệu 5:3:2 theo thời gian
 
-Feature dùng trước khi campaign chạy:
+{cac_tap}
 
-```text
-{', '.join(pre['features'])}
-```
+Model train trên tập train; tập test để chọn thuật toán; backtest chỉ để kiểm tra.
 
-### After-funnel
+## 4. So sánh thuật toán
 
-Feature late-stage, chỉ dùng khi đã có funnel metrics:
+### Test
 
-```text
-{', '.join(after['features'])}
-```
+{bang_metrics_md(metrics, "test")}
 
-## 5. Leakage Prevention
+### Backtest
 
-Các cột bị loại khỏi cả hai scenario:
+{bang_metrics_md(metrics, "backtest")}
 
-```text
-{', '.join(summary['leakage_prevention']['excluded_columns'])}
-```
+![So sánh RMSE](../results/plots/ml/35_model_comparison_rmse.png)
 
-Pre-campaign model không dùng Impressions, Clicks, Leads, Conversions, Acquisition_Cost (chi phí trên một conversion), Total_Cost hoặc KPI sinh từ funnel. After-funnel model phải được hiểu là late-stage prediction, không phải dự đoán trước campaign.
+## 5. Vì sao thích hợp, vì sao không
 
-## 6. Train/Test Split Strategy
+{chr(10).join(x + chr(10) for x in giai_thich)}
+## 6. Backtest theo tháng ({chon})
 
-- Pre-campaign: **{mo_ta_split(pre['split_info'])}**
-- After-funnel: **{mo_ta_split(after['split_info'])}**
-- Pipeline không cho cùng một ngày xuất hiện ở cả train và test khi temporal split.
+{thang}
 
-## 7. Model Comparison
+## 7. Revenue Lift trên toàn bộ dữ liệu
 
-### Pre-campaign
+Expected Revenue dự đoán Out-of-Fold 5 fold (fold chia ngẫu nhiên, không theo thời gian).
+Cột "nhóm" là mốc trung bình theo Brand x Channel_Used x Campaign_Type.
 
-{tao_bang_metrics_markdown(pre['metrics'])}
+- Lift trung vị: **{lift['median']:.1f}%**; campaign vượt kỳ vọng: **{lift['share_above']:.1%}**.
+- R2 Out-of-Fold của model: **{lift['oof_r2_model']:.4f}**; của mốc nhóm: **{lift['oof_r2_group']:.4f}**.
 
-### After-funnel
+![Phân phối Lift](../results/plots/ml/41_revenue_lift_distribution.png)
 
-{tao_bang_metrics_markdown(after['metrics'])}
+### Top 10 vượt kỳ vọng
 
-![Model Comparison RMSE](../results/plots/ml/35_model_comparison_rmse.png)
+{bang_top_md(tom_tat['top_outperformers'])}
 
-## 8. Best Model for Pre-campaign
+### Top 10 dưới kỳ vọng
 
-- Best model: **{pre['best_model']}**.
-- RMSE: **{dinh_dang_metric(pre['best_metrics']['rmse'])}**.
-- MAE: **{dinh_dang_metric(pre['best_metrics']['mae'])}**.
-- R2: **{dinh_dang_metric(pre['best_metrics']['r2'])}**.
-- MAPE: **{dinh_dang_metric(pre['best_metrics']['mape'])}%**.
+{bang_top_md(tom_tat['top_underperformers'])}
 
-![Pre-campaign Actual vs Predicted](../results/plots/ml/31_actual_vs_predicted_pre_campaign.png)
+## 8. Giới hạn
 
-![Pre-campaign Residual](../results/plots/ml/32_residual_distribution_pre_campaign.png)
-
-## 9. Best Model for After-funnel
-
-- Best model: **{after['best_model']}**.
-- RMSE: **{dinh_dang_metric(after['best_metrics']['rmse'])}**.
-- MAE: **{dinh_dang_metric(after['best_metrics']['mae'])}**.
-- R2: **{dinh_dang_metric(after['best_metrics']['r2'])}**.
-- MAPE: **{dinh_dang_metric(after['best_metrics']['mape'])}%**.
-
-![After-funnel Actual vs Predicted](../results/plots/ml/33_actual_vs_predicted_after_funnel.png)
-
-![After-funnel Residual](../results/plots/ml/34_residual_distribution_after_funnel.png)
-
-## 10. Interpretation
-
-Pre-campaign model chỉ dùng thông tin biết trước, với R2 = **{dinh_dang_metric(pre['best_metrics']['r2'])}**. R2 gần 0 hoặc âm nghĩa là các thuộc tính này không dự đoán được Revenue, không nên dùng model để lập ngân sách. Muốn cải thiện cần dữ liệu biết trước khác, ví dụ ngân sách dự kiến. After-funnel model thường có nhiều tín hiệu hơn vì đã biết funnel metrics, nên cần diễn giải là dự đoán late-stage.
-
-## 11. Limitations
-
-- Kết quả phụ thuộc vào dữ liệu lịch sử và không chứng minh quan hệ nhân quả.
-- Pre-campaign model không thấy hành vi thực tế sau launch nên độ chính xác thường thấp hơn.
-- After-funnel model không nên dùng cho quyết định ngân sách trước campaign.
-- Nếu dataset thay đổi schema, cần kiểm tra lại feature set và leakage rules.
-
-## 12. How to Use in Streamlit Dashboard
-
-Train model trước:
-
-```bash
-venv/bin/python src/train_revenue_prediction.py
-```
-
-Chạy dashboard:
-
-```bash
-venv/bin/python -m streamlit run app/streamlit_app.py
-```
-
-Mở tab **Revenue Prediction ML**, chọn scenario, nhập feature và bấm Predict Revenue.
+- Lift là chênh lệch so với mốc dự đoán, không chứng minh nguyên nhân.
+- Loại khỏi feature: {", ".join(CAC_COT_CAM)}.
 """
     DUONG_DAN_REPORT.write_text(noi_dung, encoding="utf-8")
 
 
-def tao_notebook(summary: dict[str, Any]) -> None:
-    """Tạo notebook trình bày workflow Revenue Prediction."""
-    DUONG_DAN_NOTEBOOK.parent.mkdir(parents=True, exist_ok=True)
-    cac_cell: list[dict[str, Any]] = [
-        {"cell_type": "markdown", "metadata": {}, "source": ["# Revenue Prediction for Marketing Campaigns\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 1. Project Overview\n", "Notebook này trình bày pipeline Machine Learning dự đoán Revenue cho marketing campaigns.\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 2. ML Problem Definition\n", "Bài toán regression với target `Revenue`, gồm pre-campaign và after-funnel scenarios.\n"]},
-        {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": ["import json\n", "import pandas as pd\n", "from pathlib import Path\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 3. Dataset and Target\n"]},
-        {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": ["du_lieu = pd.read_csv('../data/processed/marketing_campaigns_features.csv')\n", "du_lieu[['Revenue']].describe()\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 4. Feature Sets\n", "Feature sets được quản lý trong `src/utils/revenue_prediction.py`.\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 5. Leakage Prevention\n", "Không dùng ROI, Revenue_per_Conversion, Revenue_per_Click hoặc feature được tính trực tiếp từ Revenue.\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 6. Train/Test Split Strategy\n", "Pipeline ưu tiên temporal split theo `Date`; fallback random split nếu không có Date.\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 7. Model Comparison\n"]},
-        {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": ["summary = json.loads(Path('../results/metrics/revenue_prediction_summary.json').read_text(encoding='utf-8'))\n", "summary['scenarios'].keys()\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["![Model Comparison](../results/plots/ml/35_model_comparison_rmse.png)\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 8. Best Model for Pre-campaign\n", f"Best model: **{summary['scenarios']['pre_campaign']['best_model']}**\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["![Pre Actual vs Predicted](../results/plots/ml/31_actual_vs_predicted_pre_campaign.png)\n", "![Pre Residual](../results/plots/ml/32_residual_distribution_pre_campaign.png)\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 9. Best Model for After-funnel\n", f"Best model: **{summary['scenarios']['after_funnel']['best_model']}**\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["![After Actual vs Predicted](../results/plots/ml/33_actual_vs_predicted_after_funnel.png)\n", "![After Residual](../results/plots/ml/34_residual_distribution_after_funnel.png)\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 10. Interpretation\n", "So sánh pre-campaign và after-funnel để phân biệt model phục vụ planning và model late-stage.\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 11. Limitations\n", "Mô hình mô tả quan hệ trong dữ liệu lịch sử, không chứng minh nhân quả.\n"]},
-        {"cell_type": "markdown", "metadata": {}, "source": ["## 12. How to Use in Streamlit Dashboard\n", "Chạy `venv/bin/python src/train_revenue_prediction.py`, sau đó mở dashboard và vào tab Revenue Prediction ML.\n"]},
-    ]
+def tao_notebook() -> None:
+    def md(*dong: str) -> dict[str, Any]:
+        return {"cell_type": "markdown", "metadata": {}, "source": list(dong)}
+
+    def code(*dong: str) -> dict[str, Any]:
+        return {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": list(dong)}
+
     notebook = {
-        "cells": cac_cell,
-        "metadata": {
-            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
-            "language_info": {"name": "python", "pygments_lexer": "ipython3"},
-        },
+        "cells": [
+            md("# Expected Revenue và Revenue Lift\n", "Pipeline: `src/train_revenue_prediction.py`."),
+            code("import json\n", "import pandas as pd\n",
+                 "tom_tat = json.load(open('../results/metrics/revenue_prediction_summary.json', encoding='utf-8'))\n",
+                 "tom_tat['best_model'], tom_tat['split']"),
+            md("## So sánh thuật toán"),
+            code("pd.DataFrame({ten: m['test'] for ten, m in tom_tat['metrics'].items()}).T"),
+            md("![RMSE](../results/plots/ml/35_model_comparison_rmse.png)"),
+            md("## Top vượt và dưới kỳ vọng"),
+            code("pd.DataFrame(tom_tat['top_outperformers'])"),
+            code("pd.DataFrame(tom_tat['top_underperformers'])"),
+            md("![Lift](../results/plots/ml/41_revenue_lift_distribution.png)"),
+        ],
+        "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                     "language_info": {"name": "python"}},
         "nbformat": 4,
         "nbformat_minor": 5,
     }
@@ -377,89 +287,91 @@ def tao_notebook(summary: dict[str, Any]) -> None:
 
 
 def chay_train_revenue_prediction() -> None:
-    """Chạy toàn bộ pipeline train Revenue Prediction."""
-    tham_so = phan_tich_tham_so()
+    bo_phan_tich = argparse.ArgumentParser(description="Expected Revenue và Revenue Lift.")
+    bo_phan_tich.add_argument("--duong-dan-input", "--input-csv", default=str(DUONG_DAN_DU_LIEU))
+    tham_so = bo_phan_tich.parse_args()
     sns.set_theme(style="whitegrid")
-    du_lieu = tai_du_lieu_revenue(tham_so.duong_dan_input)
 
-    ket_qua_scenarios = {
-        "pre_campaign": train_scenario(du_lieu, "pre_campaign"),
-        "after_funnel": train_scenario(du_lieu, "after_funnel"),
-    }
+    du_lieu = tai_du_lieu_revenue(tham_so.duong_dan_input).reset_index(drop=True)
+    kiem_tra_data_leakage(FEATURE_PRE_CAMPAIGN)
+    kiem_tra_cot_bat_buoc(du_lieu, FEATURE_PRE_CAMPAIGN)
+    cac_tap = tach_theo_thoi_gian(du_lieu)
 
-    THU_MUC_MODEL.mkdir(parents=True, exist_ok=True)
-    THU_MUC_BIEU_DO.mkdir(parents=True, exist_ok=True)
-    luu_model(ket_qua_scenarios["pre_campaign"].best_pipeline, THU_MUC_MODEL / "pre_campaign_model.joblib")
-    luu_model(ket_qua_scenarios["after_funnel"].best_pipeline, THU_MUC_MODEL / "after_funnel_model.joblib")
+    metrics: dict[str, dict[str, dict[str, float]]] = {}
+    cac_model = {}
+    du_doan: dict[str, dict[str, np.ndarray]] = {}
+    for ten in tao_model_candidates():
+        model = tao_pipeline(du_lieu, ten).fit(cac_tap["train"][FEATURE_PRE_CAMPAIGN], cac_tap["train"][TARGET])
+        cac_model[ten] = model
+        du_doan[ten] = {t: du_doan_revenue(model, cac_tap[t][FEATURE_PRE_CAMPAIGN]) for t in ["test", "backtest"]}
+        metrics[ten] = {t: tinh_metrics(cac_tap[t][TARGET].to_numpy(), du_doan[ten][t]) for t in ["test", "backtest"]}
+        print(f"{ten}: R2 test={metrics[ten]['test']['r2']:.4f}, backtest={metrics[ten]['backtest']['r2']:.4f}")
+    chon = min(metrics, key=lambda ten: metrics[ten]["test"]["rmse"])
 
-    plots = {
-        "31_actual_vs_predicted_pre_campaign": str(THU_MUC_BIEU_DO / "31_actual_vs_predicted_pre_campaign.png"),
-        "32_residual_distribution_pre_campaign": str(THU_MUC_BIEU_DO / "32_residual_distribution_pre_campaign.png"),
-        "33_actual_vs_predicted_after_funnel": str(THU_MUC_BIEU_DO / "33_actual_vs_predicted_after_funnel.png"),
-        "34_residual_distribution_after_funnel": str(THU_MUC_BIEU_DO / "34_residual_distribution_after_funnel.png"),
-        "35_model_comparison_rmse": str(THU_MUC_BIEU_DO / "35_model_comparison_rmse.png"),
-    }
-    ve_actual_vs_predicted(
-        ket_qua_scenarios["pre_campaign"],
-        Path(plots["31_actual_vs_predicted_pre_campaign"]),
-        "Pre-campaign: Actual vs Predicted Revenue",
+    backtest = cac_tap["backtest"].assign(Expected=du_doan[chon]["backtest"])
+    theo_thang = backtest.groupby(backtest["Date"].dt.strftime("%Y-%m")).agg(
+        campaigns=(TARGET, "size"), actual=(TARGET, "sum"), expected=("Expected", "sum")
     )
-    ve_residual_distribution(
-        ket_qua_scenarios["pre_campaign"],
-        Path(plots["32_residual_distribution_pre_campaign"]),
-        "Pre-campaign Residual Distribution",
-    )
-    ve_actual_vs_predicted(
-        ket_qua_scenarios["after_funnel"],
-        Path(plots["33_actual_vs_predicted_after_funnel"]),
-        "After-funnel: Actual vs Predicted Revenue",
-    )
-    ve_residual_distribution(
-        ket_qua_scenarios["after_funnel"],
-        Path(plots["34_residual_distribution_after_funnel"]),
-        "After-funnel Residual Distribution",
-    )
-    ve_model_comparison(ket_qua_scenarios, Path(plots["35_model_comparison_rmse"]))
-    if ve_feature_importance(ket_qua_scenarios, THU_MUC_BIEU_DO / "36_feature_importance_best_model.png"):
-        plots["36_feature_importance_best_model"] = str(THU_MUC_BIEU_DO / "36_feature_importance_best_model.png")
+    theo_thang["lift_pct"] = (theo_thang["actual"] / theo_thang["expected"] - 1) * 100
 
-    summary = tao_summary(du_lieu, ket_qua_scenarios, plots)
-    model_metadata = {
-        "target_transform": "log1p",
-        "prediction_inverse_transform": "expm1",
-        "model_files": {
-            "pre_campaign": "pre_campaign_model.joblib",
-            "after_funnel": "after_funnel_model.joblib",
+    ky_vong_model, ky_vong_nhom = du_doan_ky_vong_oof(du_lieu, chon)
+    for cot_ky_vong, cot_lift, gia_tri in [
+        ("Expected_Revenue", "Revenue_Lift_Pct", ky_vong_model),
+        ("Expected_Revenue_Group", "Revenue_Lift_Pct_Group", ky_vong_nhom),
+    ]:
+        du_lieu[cot_ky_vong] = gia_tri
+        du_lieu[cot_lift] = (du_lieu[TARGET] - gia_tri) / gia_tri * 100
+
+    bang_top = du_lieu[COT_TOP].assign(Date=du_lieu["Date"].dt.strftime("%Y-%m-%d"))
+    DUONG_DAN_KY_VONG.parent.mkdir(parents=True, exist_ok=True)
+    bang_top.to_csv(DUONG_DAN_KY_VONG, index=False)
+
+    bang_metrics = pd.DataFrame(
+        [{"model": ten, "tap": t, **m[t]} for ten, m in metrics.items() for t in m]
+    )
+    plots = ve_bieu_do(bang_metrics, cac_tap["test"][TARGET].to_numpy(), du_doan[chon]["test"], du_lieu)
+
+    tom_tat = {
+        "project_name": "Expected Revenue và Revenue Lift",
+        "rows": int(len(du_lieu)),
+        "split": {
+            t: {"rows": int(len(v)), "date_min": str(v["Date"].min().date()), "date_max": str(v["Date"].max().date())}
+            for t, v in cac_tap.items()
         },
-        "scenarios": {
-            scenario: {
-                "best_model": ket_qua.best_model_name,
-                "features": ket_qua.feature_columns,
-                "categorical_features": ket_qua.categorical_features,
-                "numeric_features": ket_qua.numeric_features,
-                "late_stage_prediction": SCENARIO_CONFIG[scenario]["late_stage"],
-                "test_metrics": ket_qua.metrics[ket_qua.best_model_name],
-            }
-            for scenario, ket_qua in ket_qua_scenarios.items()
+        "features": FEATURE_PRE_CAMPAIGN,
+        "best_model": chon,
+        "metrics": metrics,
+        "backtest_by_month": [{"month": k, **v} for k, v in theo_thang.to_dict("index").items()],
+        "lift_stats": {
+            "median": float(du_lieu["Revenue_Lift_Pct"].median()),
+            "mean": float(du_lieu["Revenue_Lift_Pct"].mean()),
+            "share_above": float((du_lieu["Revenue_Lift_Pct"] > 0).mean()),
+            "oof_r2_model": tinh_metrics(du_lieu[TARGET], ky_vong_model)["r2"],
+            "oof_r2_group": tinh_metrics(du_lieu[TARGET], ky_vong_nhom)["r2"],
         },
+        "top_outperformers": bang_top.nlargest(10, "Revenue_Lift_Pct").to_dict("records"),
+        "top_underperformers": bang_top.nsmallest(10, "Revenue_Lift_Pct").to_dict("records"),
+        "plots": plots,
     }
-    ghi_json(summary, DUONG_DAN_SUMMARY)
-    ghi_json(model_metadata, THU_MUC_MODEL / "model_metadata.json")
-    tao_report(summary)
-    tao_notebook(summary)
-
-    print("Hoàn tất train Revenue Prediction")
-    for scenario, ket_qua in ket_qua_scenarios.items():
-        metrics = ket_qua.metrics[ket_qua.best_model_name]
-        print(
-            f"{SCENARIO_CONFIG[scenario]['ten_hien_thi']}: "
-            f"best={ket_qua.best_model_name}, "
-            f"RMSE={metrics['rmse']:.4f}, MAE={metrics['mae']:.4f}, "
-            f"R2={metrics['r2']:.4f}, MAPE={metrics['mape']:.4f}%"
-        )
-    print(f"Đã lưu model: {THU_MUC_MODEL}")
-    print(f"Đã lưu summary: {DUONG_DAN_SUMMARY}")
-    print(f"Đã lưu report: {DUONG_DAN_REPORT}")
+    categorical, numeric = tach_feature_theo_kieu(du_lieu, FEATURE_PRE_CAMPAIGN)
+    luu_model(cac_model[chon], THU_MUC_MODEL / "pre_campaign_model.joblib")
+    ghi_json(
+        {
+            "model_file": "pre_campaign_model.joblib",
+            "best_model": chon,
+            "features": FEATURE_PRE_CAMPAIGN,
+            "categorical_features": categorical,
+            "numeric_features": numeric,
+            "test_metrics": metrics[chon]["test"],
+            "backtest_metrics": metrics[chon]["backtest"],
+        },
+        THU_MUC_MODEL / "model_metadata.json",
+    )
+    ghi_json(tom_tat, DUONG_DAN_SUMMARY)
+    tao_report(tom_tat)
+    tao_notebook()
+    print(f"Thuật toán được chọn: {chon}")
+    print(f"Đã lưu: {DUONG_DAN_SUMMARY}, {DUONG_DAN_REPORT}, {DUONG_DAN_KY_VONG}")
 
 
 if __name__ == "__main__":

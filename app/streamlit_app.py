@@ -23,9 +23,10 @@ for duong_dan_import in [THU_MUC_GOC, DUONG_DAN_SRC]:
     if duong_dan_chuoi not in sys.path:
         sys.path.insert(0, duong_dan_chuoi)
 
-from utils.revenue_prediction import tao_feature_revenue_prediction
+from utils.revenue_prediction import du_doan_revenue, tao_feature_revenue_prediction
 
 THU_MUC_DU_LIEU = THU_MUC_GOC / "data" / "processed"
+DUONG_DAN_KY_VONG = THU_MUC_DU_LIEU / "revenue_expected.csv"
 THU_MUC_BIEU_DO = THU_MUC_GOC / "results" / "plots"
 DUONG_DAN_TONG_HOP = THU_MUC_GOC / "results" / "metrics" / "eda_summary.json"
 DUONG_DAN_BAO_CAO = (
@@ -49,20 +50,11 @@ CAC_KPI = {
     "Doanh thu mỗi lượt nhấp": ("Revenue_per_Click", "mean", "decimal"),
 }
 
-TEN_SCENARIO_ML = {
-    "pre_campaign": "Pre-campaign",
-    "after_funnel": "After-funnel",
-}
-
-MO_TA_SCENARIO_ML = {
-    "pre_campaign": "Dự đoán Revenue trước khi campaign chạy, phục vụ lập kế hoạch ngân sách.",
-    "after_funnel": "Late-stage prediction khi đã có funnel metrics, không dùng cho planning trước campaign.",
-}
-
-
 def tim_file_du_lieu() -> Path | None:
     """Tìm CSV đã xử lý, ưu tiên file có chữ features trong tên."""
-    cac_tep = sorted(THU_MUC_DU_LIEU.glob("*.csv"))
+    cac_tep = sorted(
+        tep for tep in THU_MUC_DU_LIEU.glob("*.csv") if tep != DUONG_DAN_KY_VONG
+    )
     if not cac_tep:
         return None
     cac_tep_feature = [tep for tep in cac_tep if "features" in tep.name.lower()]
@@ -407,55 +399,9 @@ def hien_thi_anh_ml(ten_tep: str, caption: str) -> None:
         st.image(str(duong_dan), caption=caption, width="stretch")
 
 
-def hien_thi_feature_importance_ml(scenario_summary: dict[str, Any]) -> None:
-    """Hiển thị bảng và biểu đồ feature importance."""
-    importance = scenario_summary.get("feature_importance", [])
-    if not importance:
-        st.info("Best model hiện tại không cung cấp feature importance.")
-        return
-    bang_importance = pd.DataFrame(importance).head(15)
-    bang_importance["importance_percent"] = bang_importance["importance"] * 100
-    st.plotly_chart(
-        px.bar(
-            bang_importance.sort_values("importance_percent"),
-            x="importance_percent",
-            y="feature",
-            orientation="h",
-            title="Top feature ảnh hưởng đến dự đoán",
-            labels={"importance_percent": "Importance (%)", "feature": "Feature"},
-        ),
-        width="stretch",
-    )
-    st.dataframe(
-        bang_importance.rename(
-            columns={"feature": "Feature", "importance": "Importance", "importance_percent": "Importance (%)"}
-        ),
-        width="stretch",
-        hide_index=True,
-    )
-
-
-def hien_thi_model_overview_ml(scenario: str, scenario_meta: dict[str, Any], scenario_summary: dict[str, Any]) -> None:
-    """Hiển thị tổng quan model ML đang được dùng."""
-    cot_trai, cot_phai, cot_ba = st.columns(3)
-    cot_trai.metric("Best model", scenario_meta.get("best_model", "N/A"))
-    cot_phai.metric("Số feature gốc", len(scenario_meta.get("features", [])))
-    cot_ba.metric("Số feature sau encoding", len(scenario_summary.get("feature_importance", [])) or "N/A")
-
-    metrics = scenario_meta.get("test_metrics", {})
-    if metrics:
-        hien_thi_metrics_ml(metrics)
-
-    if scenario == "pre_campaign":
-        st.info("Pre-campaign chỉ dùng thông tin có thể biết trước khi chạy campaign. Không dùng funnel metrics.")
-    else:
-        st.warning("After-funnel là late-stage prediction vì cần Impressions, Clicks, Leads và Conversions.")
-
-
 def tao_form_du_doan_ml(
     du_lieu: pd.DataFrame,
     feature_columns: list[str],
-    scenario: str,
 ) -> pd.DataFrame:
     """Tạo form nhập feature và trả về một dòng dữ liệu predict."""
     numeric_features = [
@@ -464,19 +410,18 @@ def tao_form_du_doan_ml(
     categorical_features = [cot for cot in feature_columns if cot not in numeric_features]
     du_lieu_input: dict[str, Any] = {}
 
-    st.caption(MO_TA_SCENARIO_ML.get(scenario, ""))
     st.markdown("**Thông tin phân loại**")
     cac_cot_cat = st.columns(2)
     for index, cot in enumerate(categorical_features):
         options = lay_options_categorical(du_lieu, cot)
         with cac_cot_cat[index % 2]:
-            du_lieu_input[cot] = st.selectbox(cot, options, key=f"ml_{scenario}_{cot}")
+            du_lieu_input[cot] = st.selectbox(cot, options, key=f"ml_{cot}")
 
     st.markdown("**Thông tin số**")
     cac_cot_num = st.columns(3)
     for index, cot in enumerate(numeric_features):
         mac_dinh = lay_gia_tri_mac_dinh(du_lieu, cot)
-        buoc = 1.0 if cot in {"Duration", "Month", "Quarter", "Impressions", "Clicks", "Leads", "Conversions"} else 0.01
+        buoc = 1.0 if cot in {"Duration", "Month", "Quarter"} else 0.01
         min_value = -1.0 if cot in {"Month_Sin", "Month_Cos"} else 0.0
         max_value = 1.0 if cot in {"Month_Sin", "Month_Cos"} else None
         mac_dinh = max(min_value, min(float(mac_dinh), max_value)) if max_value is not None else max(min_value, float(mac_dinh))
@@ -487,7 +432,7 @@ def tao_form_du_doan_ml(
                 max_value=max_value,
                 value=float(mac_dinh),
                 step=buoc,
-                key=f"ml_{scenario}_{cot}",
+                key=f"ml_{cot}",
             )
 
     return pd.DataFrame([du_lieu_input], columns=feature_columns)
@@ -502,102 +447,106 @@ def hien_thi_metrics_ml(metrics: dict[str, Any]) -> None:
     cac_cot[3].metric("MAPE", f"{float(metrics.get('mape', np.nan)):.2f}%")
 
 
+def hien_thi_lift(summary: dict[str, Any]) -> None:
+    """Bảng Outperformers/Underperformers và scatter Actual vs Expected."""
+    cot_hien = [
+        "Campaign_ID", "Brand", "Channel_Used", "Campaign_Type", "Revenue",
+        "Expected_Revenue", "Revenue_Lift_Pct", "Revenue_Lift_Pct_Group",
+    ]
+    for tieu_de, khoa in [
+        ("Top 10 vượt kỳ vọng (Outperformers)", "top_outperformers"),
+        ("Top 10 dưới kỳ vọng (Underperformers)", "top_underperformers"),
+    ]:
+        st.markdown(f"**{tieu_de}**")
+        st.dataframe(pd.DataFrame(summary[khoa])[cot_hien], width="stretch", hide_index=True)
+
+    if not DUONG_DAN_KY_VONG.exists():
+        st.info("Chạy `src/train_revenue_prediction.py` để có dữ liệu vẽ scatter.")
+        return
+    bang = tai_du_lieu_ky_vong(str(DUONG_DAN_KY_VONG))
+    moc = st.radio("Mốc kỳ vọng", ["Model", "Trung bình nhóm"], horizontal=True)
+    cot_ky_vong, cot_lift = (
+        ("Expected_Revenue", "Revenue_Lift_Pct")
+        if moc == "Model"
+        else ("Expected_Revenue_Group", "Revenue_Lift_Pct_Group")
+    )
+    mau = bang.sample(n=min(5000, len(bang)), random_state=42)
+    hinh = px.scatter(
+        mau,
+        x=cot_ky_vong,
+        y="Revenue",
+        color="Brand",
+        hover_data=["Campaign_ID", cot_lift],
+        labels={cot_ky_vong: "Expected Revenue", "Revenue": "Actual Revenue"},
+        title=f"Actual vs Expected Revenue (mẫu {len(mau):,} campaign)",
+        opacity=0.5,
+    )
+    st.plotly_chart(hinh, width="stretch")
+    st.caption("Điểm nằm trên mức Expected tương ứng là campaign vượt kỳ vọng.")
+
+
+@st.cache_data(show_spinner=False)
+def tai_du_lieu_ky_vong(duong_dan: str) -> pd.DataFrame:
+    return pd.read_csv(duong_dan)
+
+
 def hien_thi_revenue_prediction_ml(du_lieu: pd.DataFrame) -> None:
-    """Hiển thị tab Revenue Prediction ML."""
-    st.subheader("Revenue Prediction ML")
+    """Tab doanh thu kỳ vọng trước chiến dịch và Revenue Lift."""
+    st.subheader("Revenue Prediction ML: thực tế so với kỳ vọng")
     metadata = tai_json_an_toan(str(DUONG_DAN_METADATA_ML))
     summary = tai_json_an_toan(str(DUONG_DAN_SUMMARY_ML))
-
-    if not metadata or not summary:
-        st.warning("Chưa tìm thấy model metadata hoặc revenue_prediction_summary.json.")
+    duong_dan_model = THU_MUC_MODEL_ML / metadata.get("model_file", "pre_campaign_model.joblib")
+    if not metadata or "top_outperformers" not in summary or not duong_dan_model.exists():
+        st.warning("Chưa có model hoặc kết quả. Hãy chạy lệnh sau.")
         st.code("venv/bin/python src/train_revenue_prediction.py", language="bash")
         return
 
-    scenario_label = st.radio(
-        "Chọn scenario",
-        ["Pre-campaign", "After-funnel"],
-        horizontal=True,
-    )
-    scenario = "pre_campaign" if scenario_label == "Pre-campaign" else "after_funnel"
-    scenario_meta = metadata.get("scenarios", {}).get(scenario, {})
-    scenario_summary = summary.get("scenarios", {}).get(scenario, {})
-    feature_columns = scenario_meta.get("features", [])
-    model_file = metadata.get("model_files", {}).get(scenario, "")
-    duong_dan_model = THU_MUC_MODEL_ML / model_file
+    metrics = metadata["backtest_metrics"]
+    st.caption(f"Thuật toán: {metadata['best_model']}. Số liệu dưới đây đo trên tập backtest.")
+    hien_thi_metrics_ml(metrics)
+    if metrics["r2"] < 0.05:
+        st.warning(
+            "Thông tin trước chiến dịch gần như không giải thích được Revenue (R² gần 0 hoặc âm). "
+            "Lift chủ yếu phản ánh doanh thu cao hay thấp, không nên dùng để đánh giá chất lượng vận hành."
+        )
 
-    if not feature_columns or not duong_dan_model.exists():
-        st.warning("Thiếu model hoặc danh sách feature cho scenario đã chọn.")
-        st.code("venv/bin/python src/train_revenue_prediction.py", language="bash")
-        return
+    if metadata["best_model"] == "dummy_mean":
+        st.info(
+            "Không thuật toán nào hơn mức trung bình, nên Expected Revenue của mọi campaign "
+            "đều là doanh thu trung bình và form dự đoán luôn trả cùng một giá trị."
+        )
 
-    cac_cot_thieu = kiem_tra_cot(du_lieu, feature_columns)
-    if cac_cot_thieu:
-        st.warning(f"Dataset thiếu cột để tạo form: {', '.join(cac_cot_thieu)}")
-        return
-
-    try:
-        model = tai_model_ml(str(duong_dan_model))
-    except Exception as loi:
-        st.error(f"Không thể load model: {loi}")
-        st.code("venv/bin/python src/train_revenue_prediction.py", language="bash")
-        return
-
-    tab_du_doan, tab_hieu_suat, tab_giai_thich = st.tabs(
-        ["Dự đoán", "Hiệu suất model", "Giải thích model"]
-    )
+    tab_lift, tab_du_doan, tab_so_sanh = st.tabs(["Thực tế vs Kỳ vọng", "Dự đoán", "So sánh thuật toán"])
+    with tab_lift:
+        hien_thi_lift(summary)
 
     with tab_du_doan:
-        hien_thi_model_overview_ml(scenario, scenario_meta, scenario_summary)
-        with st.form(f"form_du_doan_{scenario}"):
-            du_lieu_input = tao_form_du_doan_ml(du_lieu, feature_columns, scenario)
-            submitted = st.form_submit_button("Predict Revenue", type="primary")
-        if submitted:
-            try:
-                du_doan_log = model.predict(du_lieu_input)
-                du_doan = float(np.maximum(np.expm1(du_doan_log), 0)[0])
-            except Exception as loi:
-                st.error(f"Không thể dự đoán Revenue: {loi}")
-                return
+        feature_columns = metadata["features"]
+        cac_cot_thieu = kiem_tra_cot(du_lieu, feature_columns)
+        if cac_cot_thieu:
+            st.warning(f"Dataset thiếu cột để tạo form: {', '.join(cac_cot_thieu)}")
+        else:
+            with st.form("form_du_doan"):
+                du_lieu_input = tao_form_du_doan_ml(du_lieu, feature_columns)
+                submitted = st.form_submit_button("Predict Revenue", type="primary")
+            if submitted:
+                try:
+                    model = tai_model_ml(str(duong_dan_model))
+                    du_doan = float(du_doan_revenue(model, du_lieu_input)[0])
+                except Exception as loi:
+                    st.error(f"Không thể dự đoán Revenue: {loi}")
+                else:
+                    st.metric("Expected Revenue", dinh_dang_tien(du_doan))
 
-            st.metric("Predicted Revenue", dinh_dang_tien(du_doan))
-            st.caption(
-                f"Scenario: {TEN_SCENARIO_ML[scenario]} | "
-                f"Best model: {scenario_meta.get('best_model', 'N/A')}"
-            )
-            with st.expander("Input đang dùng để dự đoán"):
-                st.dataframe(du_lieu_input, width="stretch", hide_index=True)
-
-    with tab_hieu_suat:
-        st.markdown("**Model comparison trên test set**")
-        bang_metrics = pd.DataFrame(scenario_summary.get("metrics", {})).T.reset_index()
-        if not bang_metrics.empty:
-            bang_metrics = bang_metrics.rename(columns={"index": "Model"})
-            st.dataframe(bang_metrics, width="stretch", hide_index=True)
-            st.plotly_chart(
-                px.bar(
-                    bang_metrics,
-                    x="Model",
-                    y="rmse",
-                    title="RMSE theo model",
-                    labels={"rmse": "RMSE"},
-                ),
-                width="stretch",
-            )
-        cot_trai, cot_phai = st.columns(2)
-        with cot_trai:
-            ten_anh = "31_actual_vs_predicted_pre_campaign.png" if scenario == "pre_campaign" else "33_actual_vs_predicted_after_funnel.png"
-            hien_thi_anh_ml(ten_anh, "Actual vs Predicted")
-        with cot_phai:
-            ten_anh = "32_residual_distribution_pre_campaign.png" if scenario == "pre_campaign" else "34_residual_distribution_after_funnel.png"
-            hien_thi_anh_ml(ten_anh, "Residual distribution")
-
-    with tab_giai_thich:
-        st.markdown("**Feature importance**")
-        hien_thi_feature_importance_ml(scenario_summary)
-        st.markdown("**Cây quyết định đại diện**")
-        ten_cay = "37_decision_tree_pre_campaign.png" if scenario == "pre_campaign" else "39_decision_tree_after_funnel.png"
-        hien_thi_anh_ml(ten_cay, "Representative decision tree, hiển thị đến depth 3")
-        st.caption("Random Forest gồm nhiều cây; ảnh này chỉ là một cây đại diện để dễ đọc.")
+    with tab_so_sanh:
+        bang = pd.DataFrame(
+            [{"Model": ten, "Tập": tap, **m[tap]} for ten, m in summary["metrics"].items() for tap in m]
+        )
+        st.dataframe(bang, width="stretch", hide_index=True)
+        st.plotly_chart(
+            px.bar(bang, x="Model", y="rmse", color="Tập", barmode="group", title="RMSE theo thuật toán"),
+            width="stretch",
+        )
 
 
 def kiem_tra_cot(du_lieu: pd.DataFrame, cac_cot: Iterable[str]) -> list[str]:
